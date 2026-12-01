@@ -31,3 +31,12 @@ FTP, the other posts through a blog's API.
 Where WPSync deliberately differs from HLSync, the difference is recorded with
 the decision it belongs to, such as `init` in place of HLSync's `create` (see
 the profiles decision).
+
+## Platforms not supported
+
+Substack (considered 2026-12-01). Its official interfaces, the Developer API
+and the MCP server, are read-only, and there is no endpoint for creating
+posts or uploading images. Every tool that publishes to Substack signs in with
+the user's session and calls the web editor's undocumented endpoints. Those
+break without notice, and Substack's terms restrict automated access, so the
+user's account would carry the risk. Revisit if Substack offers a write API.

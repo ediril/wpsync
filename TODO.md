@@ -11,6 +11,11 @@
   local change; no conditional update, so an edit made between the check and
   the save is overwritten; content kept as HTML; the image-in-use check skips
   themes and widgets.
+- [ ] A push interrupted after WordPress creates a post but before the file
+  gets its `id` leaves the file looking new, so the next push creates a
+  second post. Pull can link a post with a slug back to its file, but an
+  untitled post's slug is its ID, so nothing matches it. Find how the REST
+  API, or established sync tools, make creating a post safe to retry.
 
 ## Backlog
 

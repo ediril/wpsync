@@ -151,7 +151,6 @@ function render_footer(): void
     ?>
     <footer class="site-footer">
         <p>© <?= h(date('Y')) ?> Emrah Diril</p>
-        <p class="footer-note">WordPress is a trademark of the WordPress Foundation. WPSync is an independent project, not affiliated with or endorsed by the WordPress Foundation or Automattic.</p>
     </footer>
 <?php
 }

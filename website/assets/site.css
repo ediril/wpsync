@@ -318,7 +318,6 @@ code { font-family: var(--mono); }
 
 .site-footer { display: grid; gap: 12px; width: var(--page); margin: 0 auto; padding: 35px 0 45px; color: var(--dim); border-top: 1px solid var(--line); font-size: .62rem; text-align: center; }
 .site-footer p { margin: 0; }
-.site-footer .footer-note { color: #4b5660; }
 
 .blog { min-height: 70vh; padding-top: 82px; }
 .blog .eyebrow a { color: inherit; }

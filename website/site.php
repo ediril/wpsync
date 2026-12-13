@@ -138,7 +138,6 @@ function render_header(): void
         <nav class="site-nav" id="site-nav" aria-label="Primary navigation" data-nav>
             <a href="/#workflow">Workflow</a>
             <a href="/#principles">Safety</a>
-            <a href="/#pricing">Pricing</a>
             <a href="/blog/">Blog</a>
             <a href="https://pypi.org/project/wpsync/">PyPI <span aria-hidden="true">↗</span></a>
             <a class="nav-cta" href="<?= h(REPOSITORY) ?>">GitHub <span aria-hidden="true">↗</span></a>

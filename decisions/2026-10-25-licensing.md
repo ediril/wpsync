@@ -1,40 +1,34 @@
 # Licensing
 
 Date: 2026-10-25
+Updated: 2026-12-13 — MIT replaces PolyForm Strict; WPSync will not sell
+commercial licenses.
 
 ## Decision
 
-WPSync uses the unchanged PolyForm Strict License 1.0.0, with a copyright line
-for WPSync contributors above the license text. The license permits personal
-and other noncommercial use, including use by the noncommercial organizations
-it lists, and does not permit modifying, distributing, or making new works
-based on the software. Commercial use requires a separate paid agreement.
-Emrah Diril is the licensing contact at emrah@diril.org.
+WPSync is released under the MIT License, with the notice
+`Copyright (c) 2026 Emrah Diril`. Package metadata and the website's
+`composer.json` use the SPDX expression `MIT`. There are no paid licenses,
+commercial terms, or pricing, and the website and `llms.txt` carry no pricing
+section.
 
 ## Rationale
 
-The intended model is free personal use, paid business use, and source that
-people can read but not fork, redistribute, or build on. PolyForm Strict is
-the established license for exactly that combination, so WPSync needs no
-custom terms. PolyForm Noncommercial, which HLSync uses, was considered and
-rejected because it allows noncommercial modification and redistribution.
+WPSync is not being developed as a business. PolyForm Strict 1.0.0 was chosen
+for free personal use, paid business use, and source that could be read but
+not forked or redistributed, and a plan for selling yearly business licenses
+followed. That plan was never implemented and is dropped. Without a paid
+offering, Strict's restrictions only stop people from using, changing, and
+sharing the tool. MIT is the common permissive license for small developer
+tools and asks only that the copyright and permission notice travel with
+copies.
 
 ## Boundaries
 
-The source is available but not open source. Users cannot change WPSync even
-for their own use; bug fixes come from the project. Strict has no
-distribution grant, so it has no required-notice mechanism.
-
-SPDX has no identifier for PolyForm Strict, so package metadata uses
-`LicenseRef-PolyForm-Strict-1.0.0`.
-
-Public hosting on GitHub lets anyone view and fork the repository within
-GitHub under GitHub's terms; the license still governs any use outside them.
+Releases already published keep the license they were distributed with; MIT
+applies from the next release.
 
 Runtime dependencies must use permissive licenses (such as MIT, BSD, or
-Apache) that allow WPSync to be distributed under these terms. Copyleft code
-such as WordPress's GPL source cannot be incorporated; WPSync reimplements any
-WordPress behavior it needs and checks it against WordPress's output.
-
-Pricing, commercial-license duration, and support commitments belong in the
-separate commercial agreement. There is no runtime license enforcement.
+Apache) so WPSync can stay MIT-licensed. Copyleft code such as WordPress's GPL
+source cannot be incorporated; WPSync reimplements any WordPress behavior it
+needs and checks it against WordPress's output.

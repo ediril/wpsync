@@ -63,9 +63,8 @@
   proofs of concept. Do not use paid libraries without the user's approval.
 - Preserve deterministic behavior. Avoid premature optimization, but flag a
   design that clearly will not scale to a large blog.
-- The repository is public. Secrets, such as a license-signing key or a payment
-  webhook secret, live only in environment variables; code and docs refer to
-  them by variable name.
+- The repository is public. Secrets live only in environment variables; code
+  and docs refer to them by variable name.
 - The websites run on nginx with PHP-FPM. Never add `.htaccess` files; routing
   and access rules go in the site's `nginx.conf`.
 - Preserve functionality by default when replacing or reorganizing code. Change

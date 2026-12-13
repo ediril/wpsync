@@ -1,5 +1,8 @@
 # Work Queue
 
+- [x] Relicense under MIT and remove commercial licensing and pricing from
+  the website, README, `llms.txt`, and package metadata.
+
 - [ ] Obsidian's image links with its default settings: `![[image]]` embeds and
   "shortest path" links such as `![](photo.png)`, which name only the file.
   Resolve them as Obsidian does, by file name anywhere in the profile folder,

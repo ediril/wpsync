@@ -7,7 +7,7 @@ name = "wpsync"
 dynamic = ["version"]
 description = "Manage blog posts as local Markdown files"
 readme = "README.md"
-license = "LicenseRef-PolyForm-Strict-1.0.0"
+license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [

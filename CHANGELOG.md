@@ -82,6 +82,8 @@
 
 ### Changed
 
+- License WPSync under MIT instead of PolyForm Strict 1.0.0; drop commercial licensing
+  and the website's pricing section.
 - `create NAME` makes a post's title, slug, and file name from one name: a
   title such as `"Working with AI"` gives the slug and file `working-with-ai`,
   and a slug such as `something-like-this` gives the title "Something like

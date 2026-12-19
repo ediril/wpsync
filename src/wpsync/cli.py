@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import os
 import posixpath
-import re
 import shutil
 import sys
 import time
@@ -36,8 +35,11 @@ from wpsync.documents import (
     LocalDocument,
     display_path,
     format_date,
+    headerless_documents,
+    name_title,
     scan_documents,
     scan_trash,
+    slugify,
     write_document,
 )
 from wpsync.editors import Editor, EditorError, editor_command, launch
@@ -576,17 +578,22 @@ def build_parser() -> argparse.ArgumentParser:
     move.add_argument("source", metavar="POST|FOLDER", help="a post or a folder")
     move.add_argument("destination", metavar="DESTINATION", help="where it goes")
 
-    subparsers.add_parser(
+    validate = subparsers.add_parser(
         "validate",
-        help="check every post file and fix image paths of moved posts",
-        usage="wpsync validate\n       wpsync PROFILE validate",
+        help="check post files, adding missing headers and fixing moved images",
+        usage="wpsync validate [ID|SLUG]\n       wpsync PROFILE validate [ID|SLUG]",
         description=(
-            "Update the image paths of post files moved since the last sync, "
-            "then report what push could not send or the blog no longer has: "
+            "Add a header to post files that have none, with the title from "
+            "an opening '# heading' or else the file name, and status private. "
+            "Update the image paths of post files moved since the last sync. "
+            "Then report what push could not send or the blog no longer has: "
             "missing images, images outside the profile folder, files gone from "
             "the blog, and misspelled header keys. Exits 1 when something is "
-            "wrong. Works offline."
+            "wrong. Works offline. A title or file also selects a post."
         ),
+    )
+    validate.add_argument(
+        "post", nargs="?", metavar="ID|SLUG", help="one post; all when omitted"
     )
 
     subparsers.add_parser(
@@ -901,18 +908,11 @@ def _named_post(name: str) -> tuple[PurePosixPath, str, str]:
     title; any other name is the title, and its slug names the file.
     """
     folder, _, last = name.removesuffix(".md").rpartition("/")
-    slug = _slugify(last)
-    title = last.replace("-", " ").capitalize() if slug == last else last
+    slug = slugify(last)
+    title = name_title(last)
     if not slug or ".." in folder.split("/") or folder.startswith("/"):
         raise SelectionError(f"'{name}' does not make a file name")
     return PurePosixPath(CONTENT_DIR, folder, f"{slug}.md"), title, slug
-
-
-def _slugify(text: str) -> str:
-    """Lowercase words joined by hyphens, accents dropped, as blogs make slugs."""
-    decomposed = unicodedata.normalize("NFKD", text)
-    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return re.sub(r"\W+", "-", plain.casefold()).strip("-")
 
 
 def _ls(arguments: argparse.Namespace, session: _Session) -> str:
@@ -1484,19 +1484,29 @@ def _relative(root: Path, path: Path) -> PurePosixPath:
 
 
 def _validate(arguments: argparse.Namespace, session: _Session) -> _Summary:
-    profile, _ = _profile_root(arguments, session)
+    profile, base = _profile_root(arguments, session)
     root = profile.local_root
+    lines = [f"  ~ {note}" for note in _add_headers(root, base, arguments.post)]
+    updated = len(lines)
+    documents = scan_documents(root, skip_headerless=arguments.post is not None)
+    records = read_records(root, profile.api_root)
+    chosen = select(arguments.post, documents, records, root=root, base=base)
     followed = follow_moves(
         root,
         profile.api_root,
-        scan_documents(root),
-        read_records(root, profile.api_root),
+        documents,
+        records,
+        scope=_push_scope(arguments.post, chosen),
+    )
+    selection = select(
+        arguments.post, followed.documents, followed.records, root=root, base=base
     )
     library = {record.path: record for record in read_media(root, profile.api_root)}
-    updated = [move for move in followed.moves if move.images]
-    lines = [f"  ~ {note}" for note in _move_notes(updated)]
+    moved = [move for move in followed.moves if move.images]
+    lines.extend(f"  ~ {note}" for note in _move_notes(moved))
+    updated += len(moved)
     issues = _move_notes([move for move in followed.moves if move.problem])
-    for item in sorted(followed.documents, key=lambda d: str(d.path)):
+    for item in sorted(selection.documents, key=lambda d: str(d.path)):
         path = PurePosixPath(item.path)
         shown = display_path(path)
         post_id = item.document.post_id
@@ -1513,13 +1523,34 @@ def _validate(arguments: argparse.Namespace, session: _Session) -> _Summary:
         )
         issues.extend(typo_notes(item))
     lines.extend(f"  ? {issue}" for issue in issues)
-    count = len(followed.documents)
+    count = len(selection.documents)
     checked = f"Checked {count} post{'s' * (count != 1)}"
-    parts = [f"{len(updated)} updated"] if updated else []
+    parts = [f"{updated} updated"] if updated else []
     if issues:
         parts.append(f"{len(issues)} issue{'s' * (len(issues) != 1)}")
     lines.append(f"{checked}: {', '.join(parts) or 'no issues'}.")
     return _Summary("\n".join(lines), failed=bool(issues))
+
+
+def _add_headers(root: Path, base: Path, selector: str | None) -> list[str]:
+    """Add a header to each file in scope that has none, and say what was added.
+
+    A selector that names no file without a header leaves them all alone.
+    """
+    pending = headerless_documents(root)
+    from_heading = {item.path: heading for item, heading in pending}
+    chosen = [item for item, _ in pending]
+    if selector is not None and chosen:
+        try:
+            chosen = select(selector, chosen, {}, root=root, base=base).documents
+        except SelectionError:
+            chosen = []
+    notes = []
+    for item in chosen:
+        write_document(root / item.path, item.document)
+        source = "its heading" if from_heading[item.path] else "its file name"
+        notes.append(f"{display_path(item.path)}: added a header, title from {source}")
+    return notes
 
 
 def _pull(arguments: argparse.Namespace, session: _Session) -> _Summary:

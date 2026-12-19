@@ -171,21 +171,30 @@ where it was.
 
 ## Checking posts
 
-`validate` checks every post file without contacting the blog. It first
-updates the image paths of files moved since they were last recorded, then
-lists what push could not send or the blog no longer has: images missing or
-outside the profile folder, images gone from the blog since the last pull, and
-header keys that look misspelled. It exits with status 1 when it finds any.
+`validate` checks every post file without contacting the blog, or one post
+when you name it by ID, slug, title, or file. It first adds a header to files
+that have none, such as a post you pasted into an empty file, and updates the
+image paths of files moved since they were last recorded. Then it lists what
+push could not send or the blog no longer has: images missing or outside the
+profile folder, images gone from the blog since the last pull, and header keys
+that look misspelled. It exits with status 1 when it finds any.
 
 ```console
 $ wpsync validate
+  ~ trip.md: added a header, title from its heading
   ~ post-1.md: updated 1 image path after its move from imported/post-1.md
   ? lost.md: image not found: images/nope.png
-Checked 3 posts: 1 updated, 1 issue.
+Checked 3 posts: 2 updated, 1 issue.
 ```
 
-An invalid header or two files with the same `id` stop it with an error, as
-they stop every command.
+An added header makes the post private, like a new post from `create`. Its
+title is the post's opening `# heading`, which moves into the header since the
+blog shows the title above the post, or else comes from the file name:
+`my-trip.md` gets `My trip`. Edit it before you set `status: public`.
+
+A file with no header stops other commands with an error until `validate`
+adds one. So do an invalid header and two files with the same `id`, for every
+command.
 
 ## Opening a post
 

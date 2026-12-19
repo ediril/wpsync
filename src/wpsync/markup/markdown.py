@@ -129,6 +129,26 @@ def kept_markdown(source: str) -> str:
     return f"{fence}{RAW_FENCE_INFO}\n{source}\n{fence}"
 
 
+def leading_heading(markdown: str) -> tuple[str, str] | None:
+    """The plain text of a document's opening top-level heading, and the rest.
+
+    None when the document does not start with a level-one heading that has
+    text.
+    """
+    tokens = PARSER.parse(markdown)
+    if len(tokens) < 3 or tokens[0].type != "heading_open" or tokens[0].tag != "h1":
+        return None
+    title = "".join(
+        " " if child.type in ("softbreak", "hardbreak") else child.content
+        for child in tokens[1].children or ()
+        if child.type in ("text", "code_inline", "softbreak", "hardbreak")
+    ).strip()
+    if not title or tokens[0].map is None:
+        return None
+    lines = markdown.split("\n")
+    return title, "\n".join(lines[tokens[0].map[1] :]).strip("\n")
+
+
 def image_sources(markdown: str) -> set[str]:
     """The sources of the images a document shows through Markdown syntax."""
     sources = set()

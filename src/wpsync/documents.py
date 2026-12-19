@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -17,6 +19,7 @@ from pathlib import Path, PurePosixPath
 import yaml
 from yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
+from wpsync.markup.markdown import leading_heading
 from wpsync.posts import Post, PostStatus
 from wpsync.storage import write_text_atomic
 
@@ -34,11 +37,14 @@ def display_path(path: str | PurePosixPath) -> str:
 
 FENCE = "---"
 FIELDS = ("id", "title", "slug", "date", "status", "categories", "tags")
-EXAMPLE_HEADER = "---\ntitle: My post\nstatus: public\n---"
 
 
 class DocumentError(ValueError):
     """Raised when a post file cannot be read as a WPSync document."""
+
+
+class MissingHeader(DocumentError):
+    """A post file that does not start with a header."""
 
 
 @dataclass(frozen=True)
@@ -125,10 +131,9 @@ def _line_end(text: str, index: int) -> int:
 def _split(text: str) -> tuple[str, str]:
     lines = text.split("\n")
     if lines[0] != FENCE:
-        raise DocumentError(
-            f"missing frontmatter; start the file with a header such as:\n"
-            f"{EXAMPLE_HEADER}"
-        )
+        if next((line for line in lines if line.strip()), None) == FENCE:
+            raise DocumentError("the header must start on the first line")
+        raise MissingHeader("no header; run 'wpsync validate' to add one")
     for index, line in enumerate(lines[1:], start=1):
         if line in (FENCE, "..."):
             return "\n".join(lines[1:index]) + "\n", "\n".join(lines[index + 1 :])
@@ -238,13 +243,18 @@ def _post_files(posts_dir: Path) -> list[Path]:
     return sorted(files)
 
 
-def _read_folder(root: Path, folder: str) -> tuple[list[LocalDocument], list[str]]:
+def _read_folder(
+    root: Path, folder: str, *, skip_headerless: bool = False
+) -> tuple[list[LocalDocument], list[str]]:
     documents: list[LocalDocument] = []
     problems: list[str] = []
     for path in _post_files(root / folder):
         relative = path.relative_to(root)
         try:
             documents.append(LocalDocument(relative, _load(path)))
+        except MissingHeader as error:
+            if not skip_headerless:
+                problems.append(f"{relative}: {error}")
         except DocumentError as error:
             problems.append(f"{relative}: {error}")
     return documents, problems
@@ -258,9 +268,14 @@ def scan_trash(root: Path) -> list[LocalDocument]:
     return documents
 
 
-def scan_documents(root: Path) -> list[LocalDocument]:
-    """Read every post file under the root, reporting all problems together."""
-    documents, problems = _read_folder(root, CONTENT_DIR)
+def scan_documents(root: Path, *, skip_headerless: bool = False) -> list[LocalDocument]:
+    """Read every post file under the root, reporting all problems together.
+
+    With skip_headerless, a file with no header is left out instead.
+    """
+    documents, problems = _read_folder(
+        root, CONTENT_DIR, skip_headerless=skip_headerless
+    )
     users: dict[str, list[Path]] = {}
     for item in documents:
         if item.document.post_id is not None:
@@ -274,6 +289,43 @@ def scan_documents(root: Path) -> list[LocalDocument]:
     if problems:
         raise DocumentError("\n".join(problems))
     return documents
+
+
+def headerless_documents(root: Path) -> list[tuple[LocalDocument, bool]]:
+    """The post files with no header, each as it reads with one added.
+
+    The added header's title is the body's opening level-one heading, taken
+    out of the body since the blog shows the title above it, or else comes
+    from the file name. The flag says whether it came from the heading. The
+    rest of the header is what a new post starts with.
+    """
+    found = []
+    for path in _post_files(root / CONTENT_DIR):
+        try:
+            _load(path)
+        except MissingHeader:
+            text = path.read_text(encoding="utf-8")
+            body = text.removeprefix("\ufeff").replace("\r\n", "\n").strip("\n")
+            heading = leading_heading(body)
+            title, body = heading or (name_title(path.stem), body)
+            document = Document(None, Post(title=title, body=body))
+            item = LocalDocument(path.relative_to(root), document)
+            found.append((item, heading is not None))
+        except DocumentError:
+            continue
+    return found
+
+
+def slugify(text: str) -> str:
+    """Lowercase words joined by hyphens, accents dropped, as blogs make slugs."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return re.sub(r"\W+", "-", plain.casefold()).strip("-")
+
+
+def name_title(name: str) -> str:
+    """The title a name gives: the words of a slug, or any other name as is."""
+    return name.replace("-", " ").capitalize() if slugify(name) == name else name
 
 
 def body_checksum(post: Post) -> str:

@@ -66,9 +66,12 @@
 - `move POST|FOLDER DESTINATION` moves a post file, or a folder of posts,
   under `content/`, updating the moved posts' image paths so they show the
   same images. It never replaces a file or folder.
-- `validate` updates the image paths of post files moved since the last sync,
-  then lists missing images, images outside the profile folder, images gone
-  from the blog, and misspelled header keys, exiting 1 when it finds any.
+- `validate [ID|SLUG]` checks every post file, or one. It adds a private
+  header to a file that has none, titled from its opening `# heading` or its
+  file name, and updates the image paths of post files moved since the last
+  sync. Then it lists missing images, images outside the profile folder,
+  images gone from the blog, and misspelled header keys, exiting 1 when it
+  finds any.
 - `scripts/publish.sh [--prepare]` builds, checks, and publishes releases to
   PyPI.
 - `delete ID|SLUG` deletes a post from the blog, with the library images no

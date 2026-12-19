@@ -80,7 +80,8 @@ def test_unsynced_frontmatter_is_kept_verbatim_while_synced_fields_are_rewritten
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("# Just Markdown\n", "start the file with a header such as"),
+        ("# Just Markdown\n", "no header; run 'wpsync validate' to add one"),
+        ("\n---\ntitle: A\n---\n", "the header must start on the first line"),
         ("---\ndate: next tuesday\n---\n", "is not a date"),
         ("---\ntags: python\n---\n", "'tags' must be a list"),
         ("---\nstatus: publish\n---\n", "must be one of: public, private"),
@@ -104,7 +105,7 @@ def test_scan_reads_nested_posts_and_reports_every_problem_at_once(tmp_path):
         scan_documents(tmp_path)
 
     problems = str(raised.value).splitlines()
-    assert problems[0].startswith("content/broken.md: missing frontmatter")
+    assert problems[0].startswith("content/broken.md: no header")
     assert problems[-1] == (
         "post id 7 is used by more than one file: content/2026/copy.md, content/a.md"
     )

@@ -24,6 +24,7 @@ class FakeWordPress:
         can_edit=True,
         can_edit_others=True,
         advertises_api=True,
+        subtitles=False,
     ):
         self.rest_route = rest_route
         self.can_edit_others = can_edit_others
@@ -37,6 +38,8 @@ class FakeWordPress:
         self.deleted = []
         """IDs of posts and library images deleted for good, as ('post', id)."""
         self.pages = []
+        self.meta = {"subtitle": ""} if subtitles else {}
+        """The registered meta fields and their defaults, as a plugin adds them."""
         self.rewrite_content = lambda content: content
         """Stands in for filters such as kses, which change what WordPress stores."""
         self.posts = [
@@ -50,12 +53,17 @@ class FakeWordPress:
                 "date_gmt": f"2026-01-{number % 28 + 1:02d}T10:00:00",
                 "categories": [1],
                 "tags": [],
+                "meta": self.meta_value(),
             }
             for number in range(1, post_count + 1)
         ]
 
     categories = {1: "News", 2: "Travel", 3: "Uncategorized"}
     tags = {5: "python"}
+
+    def meta_value(self):
+        # PHP's empty array: WordPress sends [] when no meta field is registered.
+        return dict(self.meta) if self.meta else []
 
     def post(self, post_id):
         return next(post for post in self.posts if post["id"] == int(post_id))
@@ -105,6 +113,7 @@ class FakeWordPress:
                 "date_gmt": "2026-02-01T10:00:00",
                 "categories": [1],
                 "tags": [],
+                "meta": self.meta_value(),
             }
             self.posts.append(post)
         else:
@@ -114,6 +123,10 @@ class FakeWordPress:
                 post[key] = {"raw": value}
             elif key in ("categories", "tags"):
                 post[key] = value
+            elif key == "meta":
+                # WordPress saves only the registered fields and ignores others.
+                registered = {k: v for k, v in value.items() if k in self.meta}
+                post["meta"] = {**post["meta"], **registered} if self.meta else []
             else:
                 post[key] = value
         post["content"]["raw"] = self.rewrite_content(post["content"]["raw"])

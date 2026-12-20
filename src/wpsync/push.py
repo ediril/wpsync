@@ -266,10 +266,16 @@ class Pusher:
         content: str | None,
     ) -> None:
         wanted = step.document.document.post.slug
+        subtitle = step.document.document.post.subtitle
         if step.fields and wanted and saved.post.slug != wanted:
             self.result.notes.append(
                 f"{display_path(entry.path)}: WordPress set the slug to "
                 f"{saved.post.slug}"
+            )
+        if step.fields and not saved.has_subtitle_field and subtitle:
+            self.result.notes.append(
+                f"{display_path(entry.path)}: the blog has no subtitle field, "
+                "so the subtitle was not sent"
             )
         if content is not None and not self.remote.keeps_display(
             content, saved.content

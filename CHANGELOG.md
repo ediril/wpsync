@@ -4,6 +4,9 @@
 
 ### Added
 
+- An optional `subtitle:` header line, synced with the blog's `subtitle` post
+  meta field where a plugin provides one. On a blog without that field, push
+  sends the post without its subtitle and says so, and the file keeps it.
 - Profiles map one local folder to one blog, following HLSync: `init`,
   `map`, `remove`, `root`, `profile`, and `profiles`, stored in
   `~/.wpsync/config.json`, with current-directory inference, a profile-prefix

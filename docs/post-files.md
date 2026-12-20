@@ -13,6 +13,7 @@ with a dot. The file starts with a YAML header:
 ---
 id: 123
 title: Hello world
+subtitle: A first post
 slug: hello-world
 date: 2026-10-01 09:30
 status: public
@@ -40,6 +41,11 @@ The post body in Markdown.
   into a WordPress draft, which keeps its ID, comments, and address for when it
   is made public again. Pull writes published posts as `public` and drafts,
   scheduled, pending, and WordPress-private posts as `private`.
+- `subtitle` is optional, and only for a blog that has a subtitle field:
+  WordPress has none of its own, so a plugin must register the post meta field
+  `subtitle` with `show_in_rest`. Pull writes a post's subtitle when it has one.
+  On a blog without the field, push sends the post without its subtitle and
+  says so, and the file keeps it.
 - `categories` and `tags` are lists of names. An empty `categories` list means
   Uncategorized, since WordPress keeps every post in at least one category;
   push puts the post there and writes `Uncategorized` back into the file.

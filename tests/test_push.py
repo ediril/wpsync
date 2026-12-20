@@ -60,6 +60,7 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
         {
             "content": "<p>First <em>post</em>.</p>",
             "title": "",
+            "meta": {"subtitle": ""},
             "status": "publish",
             "categories": [3],
             "tags": [],

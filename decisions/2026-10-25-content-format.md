@@ -6,8 +6,16 @@ Date: 2026-10-25
 
 Each post is one Markdown file with YAML frontmatter under `content/`. The
 frontmatter holds the platform post ID once the file is linked to a post, plus
-title, slug, date, status, categories, and tags. Categories and tags are names;
-the WordPress adapter resolves them to term IDs.
+title, an optional subtitle, slug, date, status, categories, and tags.
+Categories and tags are names; the WordPress adapter resolves them to term IDs.
+
+WordPress has no subtitle of its own, so the adapter maps `subtitle` to the
+post meta field of that name, which a site provides with a plugin. A blog
+without the field cannot store a subtitle: WordPress silently ignores meta it
+has not registered, so push checks the saved post and says the subtitle was not
+sent, and pull keeps the file's subtitle instead of clearing it. A post with no
+subtitle leaves it out of both checksums, so adding the field changed no
+existing post's sync state.
 
 ### Status
 

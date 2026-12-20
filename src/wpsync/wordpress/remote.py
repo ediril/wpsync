@@ -30,6 +30,7 @@ from wpsync.wordpress.client import (
     display_title,
     local_status,
     parse_gmt,
+    post_subtitle,
     remote_state,
     request,
 )
@@ -137,6 +138,9 @@ class WordPressRemote:
             body["content"] = content
         if fields:
             body["title"] = post.title
+            # A blog without the field ignores it: WordPress saves only the
+            # meta fields registered for the REST API.
+            body["meta"] = {"subtitle": post.subtitle}
             body["status"] = "publish" if post.status is PostStatus.PUBLIC else "draft"
             body["categories"] = self._term_ids("categories", _categories(post))
             body["tags"] = self._term_ids("tags", post.tags)
@@ -221,8 +225,10 @@ class WordPressRemote:
         names = {
             taxonomy: self._term_names(taxonomy) for taxonomy in ("categories", "tags")
         }
+        subtitle = post_subtitle(post)
         fields = Post(
             title=display_title(post),
+            subtitle=subtitle or "",
             slug=unquote(post["slug"]),
             date=parse_gmt(post["date_gmt"]).astimezone(self._timezone),
             status=local_status(post["status"]),
@@ -238,6 +244,7 @@ class WordPressRemote:
             remote_state(post),
             _file_stem(post),
             post["link"],
+            has_subtitle_field=subtitle is not None,
         )
 
     def _term_names(self, taxonomy: str) -> dict[int, str]:

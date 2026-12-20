@@ -30,6 +30,7 @@ class Post:
     categories: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
     body: str = ""
+    subtitle: str = ""
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,8 @@ class FetchedPost:
     """The file name stem the post prefers, usually its slug."""
     url: str
     """Where the post is on the blog."""
+    has_subtitle_field: bool
+    """Whether the blog stores subtitles; without, post.subtitle is empty."""
 
 
 @dataclass(frozen=True)

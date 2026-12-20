@@ -36,7 +36,7 @@ def display_path(path: str | PurePosixPath) -> str:
 
 
 FENCE = "---"
-FIELDS = ("id", "title", "slug", "date", "status", "categories", "tags")
+FIELDS = ("id", "title", "subtitle", "slug", "date", "status", "categories", "tags")
 
 
 class DocumentError(ValueError):
@@ -172,6 +172,9 @@ def parse_document(text: str) -> Document:
     post_id = _scalar(values["id"], "id").strip() if "id" in values else ""
     post = Post(
         title=_scalar(values["title"], "title") if "title" in values else "",
+        subtitle=_scalar(values["subtitle"], "subtitle")
+        if "subtitle" in values
+        else "",
         slug=_scalar(values["slug"], "slug").strip() if "slug" in values else "",
         date=_date(_scalar(values["date"], "date").strip())
         if "date" in values
@@ -203,6 +206,8 @@ def serialize_document(document: Document) -> str:
         else:
             lines.append(_yaml_value("id", document.post_id))
     lines.append(_yaml_value("title", post.title))
+    if post.subtitle:
+        lines.append(_yaml_value("subtitle", post.subtitle))
     if post.slug:
         lines.append(_yaml_value("slug", post.slug))
     if post.date is not None:
@@ -342,5 +347,8 @@ def fields_checksum(post: Post) -> str:
         "categories": list(post.categories),
         "tags": list(post.tags),
     }
+    # Only a post with a subtitle counts it, so others keep their checksums.
+    if post.subtitle:
+        fields["subtitle"] = post.subtitle
     encoded = json.dumps(fields, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode()).hexdigest()

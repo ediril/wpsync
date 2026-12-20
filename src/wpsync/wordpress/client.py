@@ -86,7 +86,9 @@ def _error_message(response: httpx.Response) -> str:
     return message
 
 
-FINGERPRINT_FIELDS = "id,title,content,slug,status,date_gmt,categories,tags"
+FINGERPRINT_FIELDS = (
+    "id,title,content,slug,status,date_gmt,categories,tags,meta.subtitle"
+)
 
 
 def fingerprint(post: dict[str, Any]) -> str:
@@ -100,8 +102,23 @@ def fingerprint(post: dict[str, Any]) -> str:
         "categories": sorted(post["categories"]),
         "tags": sorted(post["tags"]),
     }
+    # Only a post with a subtitle counts it, so others keep their fingerprints.
+    if subtitle := post_subtitle(post):
+        fields["subtitle"] = subtitle
     encoded = json.dumps(fields, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def post_subtitle(post: dict[str, Any]) -> str | None:
+    """A post's subtitle, or None when the blog has no subtitle field.
+
+    WordPress has none of its own. A plugin provides one by registering the
+    post meta field `subtitle` with show_in_rest, which puts it in `meta`.
+    """
+    meta = post.get("meta")
+    if not isinstance(meta, dict) or not isinstance(meta.get("subtitle"), str):
+        return None
+    return meta["subtitle"]
 
 
 def display_title(post: dict[str, Any]) -> str:

@@ -253,7 +253,7 @@ class Puller:
         conversion = self._convert(post, path)
         if conversion is None:
             return False
-        remote = replace(post.post, body=conversion.markdown.strip("\n"))
+        remote = _blog_version(post, document.post, conversion)
         if document.post_id == post.id and remote == document.post:
             # The file is untouched, but the images it shows may not be there yet.
             images, missing = self._save_media(path, conversion)
@@ -287,9 +287,7 @@ class Puller:
                 return False
         images, missing = self._save_media(path, conversion)
         written = Document(
-            post.id,
-            replace(post.post, body=conversion.markdown.strip("\n")),
-            existing.extra,
+            post.id, _blog_version(post, existing.post, conversion), existing.extra
         )
         write_text_atomic(self.root / path, serialize_document(written), mode=0o644)
         self._record(post, path, written, images, missing)
@@ -393,6 +391,14 @@ class Puller:
         self.report(Outcome(Action.CONFLICT, label, reason))
 
 
+def _blog_version(post: FetchedPost, local: Post, conversion: Conversion) -> Post:
+    """The post as the blog has it, keeping the file's subtitle if it has none."""
+    fields = post.post
+    if not post.has_subtitle_field:
+        fields = replace(fields, subtitle=local.subtitle)
+    return replace(fields, body=conversion.markdown.strip("\n"))
+
+
 def _only_fills_in(local: Post, remote: Post) -> bool:
     """Whether a post differs from a file only in fields the file leaves empty.
 
@@ -401,6 +407,7 @@ def _only_fills_in(local: Post, remote: Post) -> bool:
     """
     filled = replace(
         local,
+        subtitle=local.subtitle or remote.subtitle,
         slug=local.slug or remote.slug,
         date=local.date or remote.date,
         categories=local.categories or remote.categories,

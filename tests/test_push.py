@@ -41,7 +41,8 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
         f"Created content/{path.name} (private; set status: public to publish it).\n"
     )
     assert path.read_text() == (
-        "---\ntitle: ''\ndate:\nstatus: private\ncategories: []\ntags: []\n---\n"
+        "---\ntitle: ''\nsubtitle:\ndate:\nstatus: private\ncategories: []\n"
+        "tags: []\n---\n"
     )
 
     _, output, _ = invoke(["myblog", "push"], store, wordpress=wordpress, password=None)
@@ -70,6 +71,7 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
         "---\n"
         "id: 3\n"
         "title: ''\n"
+        "subtitle:\n"
         "slug: '3'\n"
         "date: 2026-02-01 13:00\n"
         "status: public\n"
@@ -124,7 +126,7 @@ def test_create_takes_a_title_and_slug_and_never_overwrites(tmp_path, store):
     )
     assert status == 0
     text = (tmp_path / "content/notes/a.md").read_text()
-    assert "title: Long title\nslug: short\n" in text
+    assert "title: Long title\nsubtitle:\nslug: short\n" in text
 
     for name, file, title in (
         ("Working with AI", "working-with-ai", "Working with AI"),
@@ -132,7 +134,7 @@ def test_create_takes_a_title_and_slug_and_never_overwrites(tmp_path, store):
     ):
         invoke(["myblog", "create", name], store, password=None)
         text = (tmp_path / f"content/{file}.md").read_text()
-        assert f"title: {title}\nslug: {file}\n" in text, name
+        assert f"title: {title}\nsubtitle:\nslug: {file}\n" in text, name
 
     for arguments, message in (
         (["other", "-s", "short"], "slug 'short' is used by content/notes/a.md"),

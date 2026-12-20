@@ -14,7 +14,7 @@ def test_a_subtitle_syncs_both_ways_with_a_blog_that_has_the_field(tmp_path, sto
     assert first.read_text().startswith(
         "---\nid: 1\ntitle: Post 1\nsubtitle: How I learned by ear\nslug: post-1\n"
     )
-    assert "subtitle" not in (tmp_path / "content/imported/post-2.md").read_text()
+    assert "\nsubtitle:\n" in (tmp_path / "content/imported/post-2.md").read_text()
 
     first.write_text(first.read_text().replace("by ear", "by listening"))
     status, output, _ = run(store, wordpress, "push")
@@ -23,7 +23,7 @@ def test_a_subtitle_syncs_both_ways_with_a_blog_that_has_the_field(tmp_path, sto
 
     wordpress.post(1)["meta"]["subtitle"] = ""
     run(store, wordpress, "pull")
-    assert "subtitle" not in first.read_text()
+    assert "\nsubtitle:\n" in first.read_text()
 
 
 def test_a_blog_without_the_field_drops_the_subtitle_with_a_warning(tmp_path, store):
@@ -31,9 +31,7 @@ def test_a_blog_without_the_field_drops_the_subtitle_with_a_warning(tmp_path, st
     add_profile(store, "myblog", tmp_path)
     run(store, wordpress, "pull")
     post = tmp_path / "content/imported/post-1.md"
-    post.write_text(
-        post.read_text().replace("title: Post 1\n", "title: Post 1\nsubtitle: Kept\n")
-    )
+    post.write_text(post.read_text().replace("subtitle:\n", "subtitle: Kept\n"))
 
     status, output, _ = run(store, wordpress, "push")
     assert status == 0

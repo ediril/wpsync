@@ -39,7 +39,7 @@
   title, file, and number of issues, fitting the terminal; `ls -l` puts each post's
   file and address on the blog on their own lines. `show ID|SLUG` gives one post's details and lists its
   issues, finding the post by ID, slug, file, or title.
-- `pull [ID|SLUG]` brings posts into `content/<slug>.md` and downloads the
+- `pull [ID|SLUG]` brings new posts into `content/imported/<slug>.md` and downloads the
   images they display into `content/images/`, in the same year and month
   folders as WordPress's uploads, referred to relative to each post
   file so Markdown editors preview them. Edited files are replaced, and unlinked
@@ -63,7 +63,8 @@
   back into new files, uploads local images, turns a published post made private
   into a draft, and asks before replacing a remotely changed post or one this
   folder never synced, duplicating a title, converting a block post, or
-  creating terms.
+  creating terms. A slug WordPress changed is a highlighted warning with the
+  post's new address.
 - `cd [PROFILE]` changes to a profile's folder, through a shell function that
   `setup` adds to `~/.zshrc` or `~/.bashrc`, as in HLSync.
 - `move POST|FOLDER DESTINATION` moves a post file, or a folder of posts,

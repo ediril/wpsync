@@ -67,6 +67,8 @@ class PushResult:
     """Skipped posts that answering yes would have sent."""
     notes: list[str] = field(default_factory=list)
     """What WordPress did differently from what was sent."""
+    warnings: list[str] = field(default_factory=list)
+    """Changes WordPress made that the user must not miss, such as a new address."""
 
     @property
     def failed(self) -> int:
@@ -268,9 +270,10 @@ class Pusher:
         wanted = step.document.document.post.slug
         subtitle = step.document.document.post.subtitle
         if step.fields and wanted and saved.post.slug != wanted:
-            self.result.notes.append(
-                f"{display_path(entry.path)}: WordPress set the slug to "
-                f"{saved.post.slug}"
+            self.result.warnings.append(
+                f"{display_path(entry.path)}: WordPress changed the slug from "
+                f"{wanted} to {saved.post.slug}, so the post is at {saved.url}; "
+                "the file now says so"
             )
         if step.fields and not saved.has_subtitle_field and subtitle:
             self.result.notes.append(

@@ -218,13 +218,19 @@ def test_a_slug_wordpress_changes_is_reported_and_written_back(tmp_path, store):
     def sanitize(route, request):
         response = original(route, request)
         wordpress.posts[-1]["slug"] = "mine-renamed"
-        response._content = response.content.replace(b'"mine"', b'"mine-renamed"')
+        wordpress.posts[-1]["link"] = "https://blog.test/mine-renamed/"
+        response._content = response.content.replace(
+            b'"mine"', b'"mine-renamed"'
+        ).replace(b"/mine/", b"/mine-renamed/")
         return response
 
     wordpress.write = sanitize
     _, output, errors = run(store, wordpress, "push")
 
-    assert "WordPress set the slug to mine-renamed" in output
+    assert (
+        "Warning: mine.md: WordPress changed the slug from mine to mine-renamed, "
+        "so the post is at https://blog.test/mine-renamed/; the file now says so"
+    ) in output.splitlines()
     assert "slug: mine-renamed\n" in path.read_text()
 
 

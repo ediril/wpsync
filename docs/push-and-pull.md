@@ -97,7 +97,7 @@ Pushing changes...
   failed  draft.md: image not found: images/missing.png
   [##############--] 4/5 sent · 1 failed
 Push complete: 3 changes; 2 skipped. Rerun with --yes to accept the skipped changes.
-Note: hello-world.md: WordPress set the slug to hello-world-2
+Warning: hello-world.md: WordPress changed the slug from hello-world to hello-world-2, so the post is at https://example.com/hello-world-2/; the file now says so
 ```
 
 As in HLSync, the status lines, file lines, and progress bar go to standard
@@ -106,8 +106,12 @@ Push prints each file it changes on the blog, as HLSync does: `+` for a new
 post or uploaded image, `~` for an updated post, `-` for a deleted one, and `?`
 for a post it skipped after a question. A post it cannot send at all shows as
 `failed`, with the reason; push carries on with the other posts, then exits
-with status 1, as pull does. Notes after the summary report what WordPress did
-differently from what was sent.
+with status 1, as pull does. Lines after the summary report what WordPress did
+differently from what was sent. A slug WordPress changed, because another post
+or page has it or WordPress reserves it (such as `feed`, or a number that
+looks like a year), is a `Warning:`, in bold yellow on a terminal, since the
+post's address is not the one you chose; push writes the new slug into the
+file. Other differences are `Note:` lines.
 
 - A public file without an `id` creates a post. Push then writes the post's `id`,
   slug, date, categories, and tags into the file, including anything WordPress

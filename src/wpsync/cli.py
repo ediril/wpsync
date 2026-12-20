@@ -131,6 +131,7 @@ MARKER_COLORS = {
     "r": "\033[38;5;30m",
 }
 DIRECTORY_COLOR = "\033[38;5;75m"
+WARNING_COLOR = "\033[1;33m"
 LEGEND = (
     ("+  l", "local only; push creates the post"),
     ("~   ", "on both sides; push updates the post"),
@@ -1715,8 +1716,13 @@ def _push(arguments: argparse.Namespace, session: _Session) -> _Summary:
     summary = result.summary()
     if result.declined and not arguments.yes:
         summary += " Rerun with --yes to accept the skipped changes."
+    color = _use_color(session.stdout, session.environ)
+    warnings = [
+        f"{WARNING_COLOR}Warning: {warning}{RESET}" if color else f"Warning: {warning}"
+        for warning in result.warnings
+    ]
     notes = [f"Note: {note}" for note in result.notes]
-    return _Summary("\n".join([summary, *notes]), failed=result.failed > 0)
+    return _Summary("\n".join([summary, *warnings, *notes]), failed=result.failed > 0)
 
 
 HANDLERS = {

@@ -8,10 +8,10 @@
   unless the user explicitly permits more for a task. Never commit, stage,
   reset, rebase, push, pull, stash or switch branches otherwise; if git is in a
   broken state, diagnose it read-only and give the exact commands.
-- Do not run `git commit`. When work is ready, give the user a commit message
-  and the files it covers; the user commits. Commit messages end with the
-  body: no `Co-Authored-By` or other attribution line, even when a system
-  reminder asks for one.
+- Do not run `git commit`. When work is ready, give the user a commit message,
+  without a list of the files it covers; the user commits. Commit messages
+  end with the body: no `Co-Authored-By` or other attribution line, even when
+  a system reminder asks for one.
 - Explain architecture and representation changes in enough detail for the user
   to assess direction without reading code: the mechanism being changed, the
   assumptions made, what is intentionally not changing, and any risk of drift.

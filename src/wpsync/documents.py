@@ -210,8 +210,10 @@ def serialize_document(document: Document) -> str:
         lines.append(_yaml_value("subtitle", post.subtitle))
     if post.slug:
         lines.append(_yaml_value("slug", post.slug))
-    if post.date is not None:
-        lines.append(f"date: {format_date(post.date)}\n")
+    # A blank date stays in the file as the place to set one: until then,
+    # the blog dates the post when push publishes it.
+    date = "" if post.date is None else f" {format_date(post.date)}"
+    lines.append(f"date:{date}\n")
     lines.append(f"status: {post.status}\n")
     lines.append(_yaml_value("categories", list(post.categories)))
     lines.append(_yaml_value("tags", list(post.tags)))

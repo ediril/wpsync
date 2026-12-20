@@ -88,6 +88,9 @@
 
 ### Changed
 
+- WPSync writes `date:` in every post header, blank until the post has a
+  date, so a new post shows where to set one; left blank, the post is dated
+  when push publishes it.
 - License WPSync under MIT instead of PolyForm Strict 1.0.0; drop commercial licensing
   and the website's pricing section.
 - `create NAME` makes a post's title, slug, and file name from one name: a

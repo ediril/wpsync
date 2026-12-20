@@ -27,10 +27,11 @@ The post body in Markdown.
 ```
 
 - `id` links the file to a WordPress post. Leave it out for a new post.
-- `title`, `slug`, and `date` are optional. A `date` is a day, such as
-  `2026-10-01`, or a day and time, such as `2026-10-01 09:30`, in your
-  computer's time zone; a missing time means midnight. Add an offset, such as
-  `2026-10-01 09:30+02:00`, or `Z` for UTC, to give another zone. WPSync writes
+- `title`, `slug`, and `date` are optional. A blank `date` means the moment
+  push publishes the post, which push then writes into the file. A `date` is
+  a day, such as `2026-10-01`, or a day and time, such as `2026-10-01 09:30`,
+  in your computer's time zone; a missing time means midnight. Add an offset,
+  such as `2026-10-01 09:30+02:00`, or `Z` for UTC, to give another zone. WPSync writes
   dates back in your local time, in the shortest form that keeps them exact, so
   a post's date reads differently on a computer in another time zone.
 - `status` is `public` or `private`, and defaults to `private`. Push publishes
@@ -127,6 +128,7 @@ wpsync create -o                     # and open it in your editor
 ```markdown
 ---
 title: ''
+date:
 status: private
 categories: []
 tags: []

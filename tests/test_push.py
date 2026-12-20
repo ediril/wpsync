@@ -41,7 +41,7 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
         f"Created content/{path.name} (private; set status: public to publish it).\n"
     )
     assert path.read_text() == (
-        "---\ntitle: ''\nstatus: private\ncategories: []\ntags: []\n---\n"
+        "---\ntitle: ''\ndate:\nstatus: private\ncategories: []\ntags: []\n---\n"
     )
 
     _, output, _ = invoke(["myblog", "push"], store, wordpress=wordpress, password=None)

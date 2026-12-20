@@ -29,10 +29,10 @@ def test_validate_adds_a_private_header_titled_from_the_heading_or_file_name(
         "Checked 2 posts: 2 updated.",
     ]
     assert trip.read_text() == (
-        "---\ntitle: Our trip to Kas\nstatus: private\ncategories: []\ntags: []\n"
-        "---\n\nWe swam.\n\n# Day two\n\nMore.\n"
+        "---\ntitle: Our trip to Kas\ndate:\nstatus: private\n"
+        "categories: []\ntags: []\n---\n\nWe swam.\n\n# Day two\n\nMore.\n"
     )
-    assert note.read_text().startswith("---\ntitle: My note\nstatus: private\n")
+    assert note.read_text().startswith("---\ntitle: My note\ndate:\nstatus: private\n")
     assert note.read_text().endswith(
         "---\n\nI quit my job last week.\nNot because I hated it.\n"
     )

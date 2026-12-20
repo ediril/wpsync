@@ -60,6 +60,7 @@ def test_unsynced_frontmatter_is_kept_verbatim_while_synced_fields_are_rewritten
     assert rewritten == (
         "---\n"
         "title: Hello\n"
+        "date:\n"
         "status: private\n"
         "categories: []\n"
         "tags:\n"

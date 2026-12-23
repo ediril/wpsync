@@ -105,8 +105,10 @@ file you deleted, which push keeps on the blog (`   r`), with `-a` or `-p`.
 `diff` never changes anything. It contacts the blog only for posts that changed
 locally, to check whether they also changed on WordPress since the last sync,
 and for new files, to check their slugs and titles against existing posts. A
-taken slug is a conflict (`?`). With `-p`, it also checks each post whose file
-you deleted: unchanged on WordPress, it shows as `-  r`; changed there since the
+taken slug is a conflict (`?`). A post changed both locally and on WordPress is
+a conflict only if the two still differ: when the file already says what the
+blog shows, it is unchanged, and push or pull just records that. With `-p`, it
+also checks each post whose file you deleted: unchanged on WordPress, it shows as `-  r`; changed there since the
 last sync, it is a conflict (`?  r`), since `push -p` asks first. Push asks
 before anything risky, such as replacing a post that also changed on
 WordPress, creating a second post with the same title, or turning a

@@ -23,10 +23,10 @@ from wpsync.media import Media, MediaLibrary, MissingImage, PostMedia, image_pat
 from wpsync.posts import Conversion, FetchedPost, Post, UnrepresentableContent
 from wpsync.state import MediaRecord, PostRecord, write_state
 from wpsync.storage import write_atomic, write_text_atomic
-from wpsync.sync import Action, Outcome, SelectionError, match_post
+from wpsync.sync import Action, Displays, Outcome, SelectionError, agrees, match_post
 
 
-class PullRemote(Protocol):
+class PullRemote(Displays, Protocol):
     def fetch_posts(
         self, ids: list[str] | None = None, slug: str | None = None
     ) -> list[FetchedPost]: ...
@@ -168,6 +168,10 @@ class Puller:
             self._refresh(post, record)
             return
         path = PurePosixPath(document.path)
+        if changed_locally and agrees(document, post, self.remote, self.library):
+            # Both changed alike: the file stays as written, the record catches up.
+            self._keep(post, path, document.document)
+            return
         if changed_locally and not self.confirm(
             f"#{post.id} {path} changed locally and on WordPress. "
             "Replace your file with WordPress's version?"
@@ -254,7 +258,10 @@ class Puller:
         if conversion is None:
             return False
         remote = _blog_version(post, document.post, conversion)
-        if document.post_id == post.id and remote == document.post:
+        if document.post_id == post.id and (
+            remote == document.post
+            or agrees(LocalDocument(path, document), post, self.remote, self.library)
+        ):
             # The file is untouched, but the images it shows may not be there yet.
             images, missing = self._save_media(path, conversion)
             self._record(post, path, document, images, missing)
@@ -293,6 +300,13 @@ class Puller:
         self._record(post, path, written, images, missing)
         self._report(action, path)
         return True
+
+    def _keep(self, post: FetchedPost, path: PurePosixPath, document: Document) -> None:
+        """Record a post whose file already says what the blog shows."""
+        conversion = self._convert(post, path)
+        if conversion is not None:
+            images, missing = self._save_media(path, conversion)
+            self._record(post, path, document, images, missing)
 
     def _save_media(
         self, path: PurePosixPath, conversion: Conversion

@@ -109,6 +109,12 @@ class Pusher:
 
     def push(self, entries: list[DiffEntry]) -> PushResult:
         for entry in entries:
+            if entry.record is not None:
+                # The file already says what the blog shows: only the record is
+                # behind.
+                self.records[entry.record.post_id] = entry.record
+                with write_state(self.root, self.api_root) as state:
+                    state.save(entry.record)
             if isinstance(entry.step, DeleteStep):
                 self._delete(entry, entry.step)
             elif entry.step is not None:

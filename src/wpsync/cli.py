@@ -43,9 +43,9 @@ from wpsync.documents import (
     write_document,
 )
 from wpsync.editors import Editor, EditorError, editor_command, launch
-from wpsync.media import post_images
+from wpsync.media import Media, post_images
 from wpsync.moves import Move, follow_moves
-from wpsync.posts import Post, PostStatus, PostSummary, RemoteState
+from wpsync.posts import FetchedPost, Post, PostStatus, PostSummary, RemoteState
 from wpsync.pull import Puller
 from wpsync.push import Pusher
 from wpsync.shell import (
@@ -830,6 +830,7 @@ class _LazyRemote:
         self.profile = profile
         self.session = session
         self.client: WordPressClient | None = None
+        self.posts: WordPressRemote | None = None
 
     def connect(self) -> WordPressClient:
         if self.client is None:
@@ -848,7 +849,24 @@ class _LazyRemote:
     def post_summaries(self) -> list[PostSummary]:
         return self.connect().post_summaries()
 
+    def wordpress(self) -> WordPressRemote:
+        """The blog's posts and media, connecting first if needed."""
+        if self.posts is None:
+            self.posts = WordPressRemote(self.connect(), self.session.transport)
+        return self.posts
+
+    def fetch_posts(self, ids: list[str]) -> list[FetchedPost]:
+        return self.wordpress().fetch_posts(ids)
+
+    def render(self, markdown: str, media: Media) -> str:
+        return self.wordpress().render(markdown, media)
+
+    def keeps_display(self, sent: str, stored: str) -> bool:
+        return self.wordpress().keeps_display(sent, stored)
+
     def close(self) -> None:
+        if self.posts is not None:
+            self.posts.close()
         if self.client is not None:
             self.client.http.close()
 
@@ -1657,16 +1675,13 @@ def _push(arguments: argparse.Namespace, session: _Session) -> _Summary:
         arguments.post, followed.documents, followed.records, root=root, base=base
     )
     lazy = _LazyRemote(profile, session)
-    opened: list[WordPressRemote] = []
 
     def connect() -> WordPressRemote:
-        client = lazy.connect()
-        account = _sign_in(client, profile)
+        account = _sign_in(lazy.connect(), profile)
         # Until something is synced, say who signed in and what limits the account.
         if not records:
             session.status("\n".join(account))
-        opened.append(WordPressRemote(client, session.transport))
-        return opened[0]
+        return lazy.wordpress()
 
     session.status(
         f"Preparing push for profile '{_profile_name(arguments, session)}'..."
@@ -1710,8 +1725,6 @@ def _push(arguments: argparse.Namespace, session: _Session) -> _Summary:
         result = pusher.push(plan.entries)
     finally:
         progress.finish()
-        for remote in opened:
-            remote.close()
         lazy.close()
     summary = result.summary()
     if result.declined and not arguments.yes:

@@ -19,8 +19,15 @@ from wpsync.documents import (
     format_date,
 )
 from wpsync.markup.markdown import image_sources
-from wpsync.media import file_checksum, image_path, post_images
-from wpsync.posts import Post, PostStatus, PostSummary, RemoteState
+from wpsync.media import (
+    Media,
+    MediaLibrary,
+    PostMedia,
+    file_checksum,
+    image_path,
+    post_images,
+)
+from wpsync.posts import FetchedPost, Post, PostStatus, PostSummary, RemoteState
 from wpsync.state import MediaRecord, PostRecord
 
 C = TypeVar("C", bound="Candidate")
@@ -30,10 +37,42 @@ class SelectionError(ValueError):
     """Raised when a post selector matches no post or several."""
 
 
-class Remote(Protocol):
+class Displays(Protocol):
+    def render(self, markdown: str, media: Media) -> str: ...
+
+    def keeps_display(self, sent: str, stored: str) -> bool:
+        """Whether stored content displays as the sent content does."""
+        ...
+
+
+class Remote(Displays, Protocol):
     def post_states(self, ids: list[str]) -> dict[str, RemoteState]: ...
 
     def post_summaries(self) -> list[PostSummary]: ...
+
+    def fetch_posts(self, ids: list[str]) -> list[FetchedPost]: ...
+
+
+def agrees(
+    document: LocalDocument,
+    post: FetchedPost,
+    remote: Displays,
+    library: MediaLibrary,
+) -> bool:
+    """Whether a file says what the blog's post already shows.
+
+    A post changed on both sides alike is then in sync, not a conflict, as in
+    Unison. Header fields compare as they read, the subtitle only where the
+    blog stores one; the body compares by how it displays, since Markdown says
+    the same thing in several ways.
+    """
+    local = document.document.post
+    if not post.has_subtitle_field:
+        local = replace(local, subtitle="")
+    if replace(local, body="") != replace(post.post, body=""):
+        return False
+    sent = remote.render(local.body, PostMedia(library, PurePosixPath(document.path)))
+    return remote.keeps_display(sent, post.content)
 
 
 @dataclass(frozen=True)
@@ -206,6 +245,9 @@ class DiffEntry:
     the date a scheduled post waits for."""
     images: tuple[ImageUpload, ...] = ()
     """The images the post shows that push uploads with it."""
+    record: PostRecord | None = None
+    """The sync record push saves for a post whose file and blog post changed
+    alike: it sends nothing, since both already say the same."""
 
 
 @dataclass(frozen=True)
@@ -326,6 +368,9 @@ def compare(
     entries.extend(
         _trash_entry(record, states.get(record.post_id)) for record in deleted
     )
+    # Conflicts to check: posts whose file and blog post both differ from the
+    # last sync, or were never synced here.
+    both: dict[str, DiffEntry] = {}
     for post_id, (document, changes) in changed.items():
         record = selection.records[post_id]
         state = states.get(post_id)
@@ -352,10 +397,8 @@ def compare(
                 f"#{post_id} {path} changed locally and on WordPress. "
                 "Replace WordPress's version with your file?"
             )
-            entries.append(
-                DiffEntry(
-                    Action.CONFLICT, "", post_id, path, replace(step, question=question)
-                )
+            both[post_id] = DiffEntry(
+                Action.CONFLICT, "", post_id, path, replace(step, question=question)
             )
         else:
             step = _update_step(document, post_id, changes, unpublish)
@@ -369,7 +412,7 @@ def compare(
                 "Replace that post with your file?"
             )
             step = PushStep(document, target=post_id, question=question)
-            entries.append(DiffEntry(Action.CONFLICT, "", post_id, path, step))
+            both[post_id] = DiffEntry(Action.CONFLICT, "", post_id, path, step)
         else:
             entries.append(
                 DiffEntry(
@@ -380,6 +423,9 @@ def compare(
                     reason=f"id {post_id} is not a post on WordPress",
                 )
             )
+    entries.extend(
+        _without_false_conflicts(both, selection.records, remote, root, media)
+    )
     if new:
         summaries = remote.post_summaries()
         for document in new:
@@ -387,6 +433,45 @@ def compare(
     entries = _with_images(entries, selection.documents, root, media)
     entries.sort(key=lambda entry: str(entry.path))
     return Diff(entries, notes)
+
+
+def _without_false_conflicts(
+    both: dict[str, DiffEntry],
+    records: dict[str, PostRecord],
+    remote: Remote,
+    root: Path,
+    media: list[MediaRecord],
+) -> list[DiffEntry]:
+    """Turn each conflict whose file already says what the blog shows into an
+    unchanged post, whose record push brings up to date."""
+    if not both:
+        return []
+    library = MediaLibrary(root, media)
+    entries = dict(both)
+    for post in remote.fetch_posts(sorted(both, key=int)):
+        entry = both[post.id]
+        document = entry.step.document  # type: ignore[union-attr]
+        if not agrees(document, post, remote, library):
+            continue
+        local = document.document.post
+        previous = records.get(post.id)
+        entries[post.id] = DiffEntry(
+            Action.UNCHANGED,
+            "",
+            post.id,
+            entry.path,
+            record=PostRecord(
+                post.id,
+                entry.path,
+                body_checksum(local),
+                fields_checksum(local),
+                post.state.fingerprint,
+                post.state.format,
+                post.url,
+                previous.missing_files if previous else (),
+            ),
+        )
+    return list(entries.values())
 
 
 def _with_images(

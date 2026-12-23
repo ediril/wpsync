@@ -89,6 +89,9 @@
 
 ### Changed
 
+- A post changed both locally and on WordPress is no longer a conflict when
+  the file already says what the blog shows: `diff` shows it unchanged, and
+  push or pull records it without asking or rewriting the file.
 - WPSync writes `subtitle:` and `date:` in every post header, blank until
   set, so a new post shows where to fill them in; a blank date means the post
   is dated when push publishes it.

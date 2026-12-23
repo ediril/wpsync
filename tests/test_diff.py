@@ -107,7 +107,8 @@ def test_diff_shows_local_changes_and_fetches_only_those_posts(tmp_path, store):
         "Not shown: 1 private (try using -x), 1 remote-only (try using -a)",
     ]
     fetched = [r.url.params.get("include") for r in wordpress.requests]
-    assert fetched == ["1,2,3,4,7"]
+    # The changed posts' states, then the one changed on both sides in full.
+    assert [ids for ids in fetched if ids] == ["1,2,3,4,7", "4"]
 
 
 def test_diff_marks_a_new_file_whose_slug_is_taken_as_a_conflict(tmp_path, store):

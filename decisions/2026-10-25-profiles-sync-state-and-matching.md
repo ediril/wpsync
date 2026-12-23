@@ -87,6 +87,16 @@ has never synchronized, such as one copied from elsewhere, is a conflict: push
 asks before updating that post. A first pull is therefore not required before
 push.
 
+A post is a conflict only when its file and blog post both changed since the
+last sync, or were never synced here, and they still differ, as in Unison's
+rule for false conflicts. When the header fields read the same and the file's
+body displays as the blog's does, the post is in sync: `diff` shows it
+unchanged, push and pull update its record without sending or rewriting
+anything, and the file keeps its own Markdown spelling. Comparing by display
+rather than text is what makes this hold, since the blog stores HTML and the
+same HTML has several Markdown spellings. Checking costs one fetch, only for
+posts changed on both sides.
+
 `diff` and `push` share one plan: comparing a post produces both the line `diff`
 shows and the step `push` performs, including any question to ask. A push that
 stops between saving a post and recording it never overwrites anything when

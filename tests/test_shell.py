@@ -23,6 +23,16 @@ def setup(home, shell="/bin/zsh"):
     return status, output.getvalue(), errors.getvalue()
 
 
+def installed_program(tmp_path):
+    """A bin folder whose wpsync runs this checkout, as an installed one would."""
+    bin_directory = tmp_path / "bin"
+    bin_directory.mkdir()
+    program = bin_directory / "wpsync"
+    program.write_text(f'#!/bin/sh\nexec "{sys.executable}" -m wpsync "$@"\n')
+    program.chmod(0o755)
+    return bin_directory
+
+
 def test_setup_adds_one_block_and_updates_it_in_place(tmp_path):
     dotfiles = tmp_path / "dotfiles"
     dotfiles.mkdir()
@@ -60,11 +70,7 @@ def test_setup_function_changes_directory_and_passes_other_commands(tmp_path, sh
     blog.mkdir()
     store = ConfigurationStore(tmp_path / ".wpsync" / "config.json")
     add_profile(store, "myblog", blog)
-    bin_directory = tmp_path / "bin"
-    bin_directory.mkdir()
-    program = bin_directory / "wpsync"
-    program.write_text(f'#!/bin/sh\nexec "{sys.executable}" -m wpsync "$@"\n')
-    program.chmod(0o755)
+    bin_directory = installed_program(tmp_path)
     assert setup(tmp_path, shell=executable)[0] == 0
     startup = tmp_path / (".zshrc" if shell == "zsh" else ".bashrc")
 
@@ -103,3 +109,72 @@ def test_cd_without_the_shell_function_explains_setup(store):
         "wpsync: error: cd needs the shell function; run 'wpsync setup', "
         "then open a new terminal\n"
     )
+
+
+def complete(store, *words):
+    output = io.StringIO()
+    status = run(["__complete", *words], store=store, stdout=output)
+    return status, output.getvalue().splitlines()
+
+
+def test_completion_offers_post_file_names_from_the_profile(
+    tmp_path, store, monkeypatch
+):
+    blog = tmp_path / "blog"
+    for name in ("trip.md", "notes/idea.md", "drafts/idea.md", ".hidden.md"):
+        (blog / "content" / name).parent.mkdir(parents=True, exist_ok=True)
+        (blog / "content" / name).write_text("text\n")
+    add_profile(store, "myblog", blog)
+    monkeypatch.chdir(blog)
+
+    assert complete(store, "push", "") == (
+        0,
+        ["content/drafts/idea.md", "content/notes/idea.md", "trip.md"],
+    )
+    assert complete(store, "pu", "t") == (0, [])
+    assert complete(store, "pu") == (0, ["pull", "push"])
+    assert complete(store, "move", "trip.md", "") == (2, [])
+
+    monkeypatch.chdir(tmp_path)
+    assert complete(store, "push", "") == (0, [])
+    assert complete(store, "myblog", "push", "t") == (0, ["trip.md"])
+    assert complete(store, "my") == (0, ["myblog"])
+
+
+# zsh's compadd works only inside completion, so a stand-in prints what it gets.
+# zsh hands over a word as typed, so its case escapes the space.
+COMPLETE_IN = {
+    "bash": "COMP_WORDS=(wpsync myblog push my); COMP_CWORD=3; _wpsync\n"
+    "printf '%s\\n' \"${COMPREPLY[@]}\"\n",
+    "zsh": 'compadd() { print -l -- "${(@P)2}" }\n'
+    "words=(wpsync myblog push 'my\\ t'); CURRENT=4; _wpsync\n",
+}
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+def test_completion_function_asks_wpsync_for_post_file_names(tmp_path, shell):
+    executable = shutil.which(shell)
+    if executable is None:
+        pytest.skip(f"{shell} is not installed")
+    blog = tmp_path / "blog"
+    (blog / "content").mkdir(parents=True)
+    (blog / "content" / "my trip.md").write_text("text\n")
+    store = ConfigurationStore(tmp_path / ".wpsync" / "config.json")
+    add_profile(store, "myblog", blog)
+    bin_directory = installed_program(tmp_path)
+    assert setup(tmp_path, shell=executable)[0] == 0
+    startup = tmp_path / (".zshrc" if shell == "zsh" else ".bashrc")
+
+    environment = {
+        **os.environ,
+        "HOME": str(tmp_path),
+        "PATH": f"{bin_directory}:{os.environ['PATH']}",
+    }
+    result = subprocess.run(
+        [executable, "-c", f"source '{startup}'\n{COMPLETE_IN[shell]}"],
+        capture_output=True,
+        text=True,
+        env=environment,
+        check=True,
+    )
+    assert result.stdout.splitlines() == ["my trip.md"]

@@ -70,3 +70,19 @@ without it, `wpsync cd` explains how to run `setup`. The function only handles
 `wpsync cd`; every other command runs `wpsync` unchanged. Running `setup` again
 updates the function in place, and a symlinked startup file stays a symlink.
 Without setup, `cd "$(wpsync root myblog)"` also works.
+
+The same setup turns on Tab completion. Tab completes commands and profile
+names, and after a command that takes a post, the file names of that profile's
+posts, from anywhere inside the profile's folder:
+
+```console
+wpsync push yan<Tab>          # wpsync push yann-lecun-jepa.md
+wpsync myblog push yan<Tab>   # the same from any folder
+```
+
+A file name shared by two folders under `content/` is offered as its path, such
+as `content/drafts/idea.md`. `restore` completes the names in `.trash/`.
+Options are not completed, and in bash a file name with a space completes only
+while what you typed stops before the space. In zsh the completion system must
+be loaded before the WPSync lines in `~/.zshrc`, which is usually the case; if
+Tab does nothing, add `autoload -U compinit && compinit` above them.

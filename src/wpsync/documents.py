@@ -237,7 +237,8 @@ def write_document(path: Path, document: Document) -> None:
     write_text_atomic(path, serialize_document(document), mode=0o644)
 
 
-def _post_files(posts_dir: Path) -> list[Path]:
+def post_files(posts_dir: Path) -> list[Path]:
+    """The post files under a folder, skipping hidden files and folders."""
     files = []
     for directory, subdirectories, names in os.walk(posts_dir):
         subdirectories[:] = [
@@ -256,7 +257,7 @@ def _read_folder(
 ) -> tuple[list[LocalDocument], list[str]]:
     documents: list[LocalDocument] = []
     problems: list[str] = []
-    for path in _post_files(root / folder):
+    for path in post_files(root / folder):
         relative = path.relative_to(root)
         try:
             documents.append(LocalDocument(relative, _load(path)))
@@ -308,7 +309,7 @@ def headerless_documents(root: Path) -> list[tuple[LocalDocument, bool]]:
     rest of the header is what a new post starts with.
     """
     found = []
-    for path in _post_files(root / CONTENT_DIR):
+    for path in post_files(root / CONTENT_DIR):
         try:
             _load(path)
         except MissingHeader:

@@ -4,6 +4,9 @@
 
 ### Added
 
+- Tab completion in zsh and bash, installed by `wpsync setup`: commands,
+  profile names, and the file names of a profile's posts from anywhere in its
+  folder, or from any folder after a profile name.
 - An optional `subtitle:` header line, synced with the blog's `subtitle` post
   meta field where a plugin provides one. On a blog without that field, push
   sends the post without its subtitle and says so, and the file keeps it.

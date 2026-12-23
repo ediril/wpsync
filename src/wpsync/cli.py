@@ -17,6 +17,7 @@ from typing import TextIO
 import httpx
 
 from wpsync import __version__
+from wpsync.completion import post_names
 from wpsync.config import (
     Configuration,
     ConfigurationError,
@@ -52,6 +53,7 @@ from wpsync.shell import (
     ShellSetupError,
     home_relative,
     install_shell_function,
+    login_shell,
     startup_file,
 )
 from wpsync.state import (
@@ -118,6 +120,12 @@ PROFILE_AWARE_COMMANDS = frozenset(
         "validate",
     }
 )
+COMPLETE = "__complete"
+"""The hidden command the shell function calls for tab completion."""
+POST_COMMANDS = frozenset(
+    {"show", "open", "diff", "push", "delete", "pull", "move", "validate"}
+)
+PROFILE_NAME_COMMANDS = frozenset({"map", "remove", "root", "cd", "profile"})
 TIMESTAMP_FORMAT = "%Y-%m-%d-%H%M"
 NO_POSTS = "No posts here yet. Run wpsync pull, or add Markdown files under content/."
 RESET = "\033[0m"
@@ -245,6 +253,47 @@ def _resolve_invocation(arguments: list[str]) -> tuple[list[str], str | None]:
             )
         return [command, *arguments[2:]], validate_profile_name(first)
     return [_resolve_command(first), *arguments[1:]], None
+
+
+def _complete(words: list[str], session: _Session) -> list[str] | None:
+    """Tab completion candidates for the last word; None asks for file names.
+
+    The words before it are read as a command line is, so a profile prefix
+    and shortened commands complete as they run. A post completes as its file
+    name, from the profile the prefix names or the current directory is in.
+    """
+    *done, current = words or [""]
+    configuration = session.store.load()
+    profiles = sorted(configuration.profiles)
+    if not done:
+        candidates = [*COMMANDS, *profiles]
+    elif len(done) == 1 and done[0] in profiles and done[0] not in COMMANDS:
+        candidates = sorted(PROFILE_AWARE_COMMANDS)
+    else:
+        try:
+            resolved, prefix = _resolve_invocation(done)
+        except ConfigurationError:
+            return []
+        command, *rest = resolved
+        given = [word for word in rest if not word.startswith("-")]
+        if command == "move" and len(given) == 1:
+            return None
+        if command in PROFILE_NAME_COMMANDS and not given and prefix is None:
+            candidates = profiles
+        elif command in POST_COMMANDS | {"restore"} and not given:
+            cwd = Path.cwd().resolve()
+            if prefix is not None:
+                profile = configuration.profiles.get(prefix)
+            else:
+                active = configuration.profile_for_path(cwd)
+                profile = active[1] if active else None
+            if profile is None:
+                return []
+            folder = TRASH_DIR if command == "restore" else CONTENT_DIR
+            candidates = post_names(profile.local_root / folder, cwd)
+        else:
+            candidates = []
+    return [candidate for candidate in candidates if candidate.startswith(current)]
 
 
 def _profile_argument(parser: argparse.ArgumentParser) -> None:
@@ -742,7 +791,7 @@ def _cd(arguments: argparse.Namespace, session: _Session) -> str:
 def _setup(arguments: argparse.Namespace, session: _Session) -> str:
     try:
         path = startup_file(session.environ)
-        replaced = install_shell_function(path)
+        replaced = install_shell_function(path, login_shell(session.environ))
     except ShellSetupError as error:
         raise ConfigurationError(str(error)) from error
     except OSError as error:
@@ -753,7 +802,8 @@ def _setup(arguments: argparse.Namespace, session: _Session) -> str:
     return (
         f"{action} the wpsync shell function in {shown}.\n"
         f"Open a new terminal, or run: source {shown}\n"
-        "Then 'wpsync cd PROFILE' changes to that profile's local folder."
+        "Then 'wpsync cd PROFILE' changes to that profile's local folder, and Tab "
+        "completes commands, profiles, and post file names."
     )
 
 
@@ -1776,15 +1826,25 @@ def run(
 ) -> int:
     parser = build_parser()
     raw_arguments = list(sys.argv[1:] if argv is None else argv)
+    session = _Session(
+        store or ConfigurationStore(), stdin, stdout, stderr, environ, transport, launch
+    )
+    if raw_arguments[:1] == [COMPLETE]:
+        try:
+            candidates = _complete(raw_arguments[1:], session)
+        except (ConfigurationError, OSError):
+            return 0
+        if candidates is None:
+            return 2
+        for candidate in candidates:
+            print(candidate, file=stdout)
+        return 0
     try:
         raw_arguments, profile_prefix = _resolve_invocation(raw_arguments)
     except ConfigurationError as error:
         parser.error(str(error))
     arguments = parser.parse_args(raw_arguments)
     arguments.profile_prefix = profile_prefix
-    session = _Session(
-        store or ConfigurationStore(), stdin, stdout, stderr, environ, transport, launch
-    )
     if arguments.legend:
         if arguments.command is not None:
             parser.error("--legend cannot be combined with a command")

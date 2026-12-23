@@ -69,6 +69,8 @@ wpsync move imported/hello.md notes/     # move a post, keeping its image paths
 wpsync validate                          # check posts, add missing headers
 ```
 
+After `wpsync setup`, Tab completes commands, profiles, and post file names.
+
 A new post is private until you set `status: public` in its header. Pull asks
 before replacing a file you edited, and push asks before replacing a post that
 also changed on WordPress. Push deletes nothing on the blog unless you pass

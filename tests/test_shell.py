@@ -140,6 +140,11 @@ def test_completion_offers_post_file_names_from_the_profile(
     assert complete(store, "myblog", "push", "t") == (0, ["trip.md"])
     assert complete(store, "my") == (0, ["myblog"])
 
+    assert complete(store, "ls", "--pri") == (0, ["--private"])
+    assert complete(store, "myblog", "ls", "-p", "--pub") == (0, ["--public"])
+    assert complete(store, "push", "--") == (0, ["--help", "--prune", "--yes"])
+    assert complete(store, "--l") == (0, ["--legend"])
+
 
 # zsh's compadd works only inside completion, so a stand-in prints what it gets.
 # zsh hands over a word as typed, so its case escapes the space.

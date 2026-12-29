@@ -259,6 +259,29 @@ def _resolve_invocation(arguments: list[str]) -> tuple[list[str], str | None]:
     return [_resolve_command(first), *arguments[1:]], None
 
 
+def _command_options(command: str | None, used: Sequence[str] = ()) -> list[str]:
+    """The option flags a command accepts, skipping any already on the line."""
+    parser = build_parser()
+    if command is None:
+        target = parser
+    else:
+        subparsers = next(
+            action
+            for action in parser._actions
+            if isinstance(action, argparse._SubParsersAction)
+        )
+        target = subparsers.choices.get(command)
+        if target is None:
+            return []
+    given = set(used)
+    return sorted(
+        option
+        for action in target._actions
+        if not (given & set(action.option_strings))
+        for option in action.option_strings
+    )
+
+
 def _complete(words: list[str], session: _Session) -> list[str] | None:
     """Tab completion candidates for the last word; None asks for file names.
 
@@ -270,7 +293,11 @@ def _complete(words: list[str], session: _Session) -> list[str] | None:
     configuration = session.store.load()
     profiles = sorted(configuration.profiles)
     if not done:
-        candidates = [*COMMANDS, *profiles]
+        candidates = (
+            _command_options(None)
+            if current.startswith("-")
+            else [*COMMANDS, *profiles]
+        )
     elif len(done) == 1 and done[0] in profiles and done[0] not in COMMANDS:
         candidates = sorted(PROFILE_AWARE_COMMANDS)
     else:
@@ -280,9 +307,11 @@ def _complete(words: list[str], session: _Session) -> list[str] | None:
             return []
         command, *rest = resolved
         given = [word for word in rest if not word.startswith("-")]
-        if command == "move" and len(given) == 1:
+        if current.startswith("-"):
+            candidates = _command_options(command, rest)
+        elif command == "move" and len(given) == 1:
             return None
-        if command in PROFILE_NAME_COMMANDS and not given and prefix is None:
+        elif command in PROFILE_NAME_COMMANDS and not given and prefix is None:
             candidates = profiles
         elif command in POST_COMMANDS | {"restore"} and not given:
             cwd = Path.cwd().resolve()
@@ -464,13 +493,13 @@ def build_parser() -> argparse.ArgumentParser:
         "ls",
         help="list local posts and how many issues each has",
         usage=(
-            "wpsync ls [FOLDER] [-l] [--public|--published|--private|--scheduled] "
-            "[-i] [-c NAME] [-t NAME]\n"
+            "wpsync ls [FOLDER] [-l] [-u] [-p] [-P] [-s] [-i] [-c NAME] [-t NAME]\n"
             "       wpsync PROFILE ls [FOLDER] [options]"
         ),
         description=(
             "List the post files in this profile without contacting the blog. On a "
-            "terminal, lines are cut to fit instead of wrapping."
+            "terminal, lines are cut to fit instead of wrapping. Visibility flags "
+            "(-u, -p, -P, -s) combine with OR; other filters combine with AND."
         ),
     )
     ls.add_argument(
@@ -485,24 +514,26 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="show each post's file and URL on their own lines",
     )
-    visibility = ls.add_mutually_exclusive_group()
-    visibility.add_argument(
+    ls.add_argument(
+        "-u",
         "--public",
         action="store_true",
         help="only posts with status public (including scheduled)",
     )
-    visibility.add_argument(
+    ls.add_argument(
         "-p",
         "--published",
         action="store_true",
         help="only published posts (synced, public, and not future-dated)",
     )
-    visibility.add_argument(
+    ls.add_argument(
+        "-P",
         "--private",
         action="store_true",
         help="only posts with status private",
     )
-    visibility.add_argument(
+    ls.add_argument(
+        "-s",
         "--scheduled",
         action="store_true",
         help="only public posts whose date is still ahead",
@@ -1079,27 +1110,25 @@ def _matches_ls_filters(
     if arguments.issues and not item.issues:
         return False
     post = item.post
-    if arguments.public:
-        if post is None or post.status is not PostStatus.PUBLIC:
+    if any(
+        (arguments.public, arguments.published, arguments.private, arguments.scheduled)
+    ):
+        if post is None:
             return False
-    elif arguments.published:
-        if (
-            post is None
-            or item.post_id is None
-            or post.status is not PostStatus.PUBLIC
-            or (post.date is not None and post.date > now)
-        ):
-            return False
-    elif arguments.private:
-        if post is None or post.status is not PostStatus.PRIVATE:
-            return False
-    elif arguments.scheduled:
-        if (
-            post is None
-            or post.status is not PostStatus.PUBLIC
-            or post.date is None
-            or post.date <= now
-        ):
+        is_public = post.status is PostStatus.PUBLIC
+        is_future = post.date is not None and post.date > now
+        matched = (
+            (arguments.public and is_public)
+            or (
+                arguments.published
+                and item.post_id is not None
+                and is_public
+                and not is_future
+            )
+            or (arguments.private and post.status is PostStatus.PRIVATE)
+            or (arguments.scheduled and is_public and is_future)
+        )
+        if not matched:
             return False
     if arguments.category is not None:
         wanted = arguments.category.casefold()

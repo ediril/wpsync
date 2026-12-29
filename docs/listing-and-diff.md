@@ -33,12 +33,12 @@ ahead, so push holds the post until then; a private post has no mark. `Issues` c
 is wrong with a post; `show` says what, for one post chosen by ID, slug, file,
 or title.
 
-`ls` can also filter the list. Visibility flags (`-u`, `-p`, `-P`, `-s`)
+`ls` can also filter the list. Visibility flags (`-p`, `-L`, `-P`, `-s`)
 combine with OR, and other filters combine with AND:
 
 ```console
-wpsync ls -u              # --public: status: public (including scheduled)
-wpsync ls -p              # --published: synced, public, and not future-dated
+wpsync ls -p              # --public: status: public (including scheduled)
+wpsync ls -L              # --published: synced, public, and not future-dated
 wpsync ls -P              # --private: status: private
 wpsync ls -s              # --scheduled: public posts whose date is still ahead
 wpsync ls -Ps             # private or scheduled
@@ -46,7 +46,7 @@ wpsync ls -i              # --issues: posts with issues or missing/invalid heade
 wpsync ls -c Notes        # --category (case-insensitive)
 wpsync ls -t python       # --tag (case-insensitive)
 wpsync ls notes/          # only posts under content/notes/
-wpsync ls -u -i           # combine filters
+wpsync ls -p -i           # combine filters
 ```
 
 `show` prints one post's details and issues:

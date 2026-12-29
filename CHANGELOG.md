@@ -4,7 +4,7 @@
 
 ### Added
 
-- Filters for `ls`: `-u` / `--public` (including scheduled), `-p` /
+- Filters for `ls`: `-p` / `--public` (including scheduled), `-L` /
   `--published` (synced, public, and not future-dated), `-P` / `--private`,
   `-s` / `--scheduled` (combining with OR), `-i` / `--issues`, `-c` /
   `--category`, `-t` / `--tag`, and an optional subfolder under `content/`

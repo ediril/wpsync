@@ -493,13 +493,13 @@ def build_parser() -> argparse.ArgumentParser:
         "ls",
         help="list local posts and how many issues each has",
         usage=(
-            "wpsync ls [FOLDER] [-l] [-u] [-p] [-P] [-s] [-i] [-c NAME] [-t NAME]\n"
+            "wpsync ls [FOLDER] [-l] [-p] [-L] [-P] [-s] [-i] [-c NAME] [-t NAME]\n"
             "       wpsync PROFILE ls [FOLDER] [options]"
         ),
         description=(
             "List the post files in this profile without contacting the blog. On a "
             "terminal, lines are cut to fit instead of wrapping. Visibility flags "
-            "(-u, -p, -P, -s) combine with OR; other filters combine with AND."
+            "(-p, -L, -P, -s) combine with OR; other filters combine with AND."
         ),
     )
     ls.add_argument(
@@ -515,13 +515,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="show each post's file and URL on their own lines",
     )
     ls.add_argument(
-        "-u",
+        "-p",
         "--public",
         action="store_true",
         help="only posts with status public (including scheduled)",
     )
     ls.add_argument(
-        "-p",
+        "-L",
         "--published",
         action="store_true",
         help="only published posts (synced, public, and not future-dated)",

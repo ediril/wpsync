@@ -238,19 +238,19 @@ def test_ls_filters_by_visibility_issues_terms_and_folder(tmp_path, store):
         return output.splitlines()
 
     assert len(titles("--public")) == 4  # header + live, unpushed, later
-    assert [line.split()[-1] for line in titles("-u")[1:]] == [
+    assert [line.split()[-1] for line in titles("-p")[1:]] == [
         "(notes/live.md)",
         "(later.md)",
         "(notes/unpushed.md)",
     ]
-    assert [line.split()[-1] for line in titles("-p")[1:]] == ["(notes/live.md)"]
+    assert [line.split()[-1] for line in titles("-L")[1:]] == ["(notes/live.md)"]
     assert [line.split()[-1] for line in titles("-P")[1:]] == ["(idea.md)"]
     assert [line.split()[-1] for line in titles("-s")[1:]] == ["(later.md)"]
     assert [line.split()[-1] for line in titles("-Ps")[1:]] == [
         "(idea.md)",
         "(later.md)",
     ]
-    assert [line.split()[-1] for line in titles("-p", "-s", "-c", "notes")[1:]] == [
+    assert [line.split()[-1] for line in titles("-L", "-s", "-c", "notes")[1:]] == [
         "(notes/live.md)"
     ]
     assert [line.split()[-1] for line in titles("-i")[1:]] == ["(notes/raw.md)"]
@@ -267,7 +267,7 @@ def test_ls_filters_by_visibility_issues_terms_and_folder(tmp_path, store):
         "(notes/raw.md)",
         "(notes/unpushed.md)",
     ]
-    assert [line.split()[-1] for line in titles("content/notes", "-p")[1:]] == [
+    assert [line.split()[-1] for line in titles("content/notes", "-L")[1:]] == [
         "(notes/live.md)"
     ]
     assert titles("--public", "-i") == ["No matching posts."]

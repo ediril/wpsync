@@ -248,3 +248,16 @@ class WordPressClient:
         if index.get("timezone_string"):
             return ZoneInfo(index["timezone_string"])
         return timezone(timedelta(hours=float(index.get("gmt_offset") or 0)))
+
+    def default_category(self) -> int | None:
+        """The blog's default category ID, or None if settings are unreadable."""
+        url = route_url(
+            self.api_root, "wp/v2/settings", {"_fields": "default_category"}
+        )
+        response = request(self.http, "GET", url)
+        if response.status_code in (401, 403):
+            return None
+        if response.is_error:
+            raise WordPressError(_error_message(response))
+        value = response.json().get("default_category")
+        return int(value) if value else None

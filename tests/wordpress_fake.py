@@ -23,13 +23,19 @@ class FakeWordPress:
         rest_route=False,
         can_edit=True,
         can_edit_others=True,
+        can_manage_options=True,
         advertises_api=True,
         subtitles=False,
+        default_category=1,
     ):
         self.rest_route = rest_route
         self.can_edit_others = can_edit_others
+        self.can_manage_options = can_manage_options
         self.advertises_api = advertises_api
         self.can_edit = can_edit
+        self.default_category = default_category
+        self.categories = {1: "News", 2: "Travel"}
+        self.tags = {5: "python"}
         self.requests = []
         self.broken_uploads = {}
         self.saved = []
@@ -57,9 +63,6 @@ class FakeWordPress:
             }
             for number in range(1, post_count + 1)
         ]
-
-    categories = {1: "News", 2: "Travel", 3: "Uncategorized"}
-    tags = {5: "python"}
 
     def meta_value(self):
         # PHP's empty array: WordPress sends [] when no meta field is registered.
@@ -111,7 +114,7 @@ class FakeWordPress:
                 "slug": "",
                 "status": "draft",
                 "date_gmt": "2026-02-01T10:00:00",
-                "categories": [1],
+                "categories": [self.default_category],
                 "tags": [],
                 "meta": self.meta_value(),
             }
@@ -193,6 +196,18 @@ class FakeWordPress:
         if route == "/":
             return httpx.Response(
                 200, json={"timezone_string": "Europe/Istanbul", "gmt_offset": 3}
+            )
+        if route == "/wp/v2/settings":
+            if not self.can_manage_options:
+                return httpx.Response(
+                    403,
+                    json={
+                        "code": "rest_forbidden",
+                        "message": "Sorry, you are not allowed to do that.",
+                    },
+                )
+            return httpx.Response(
+                200, json={"default_category": self.default_category}
             )
         if route in ("/wp/v2/categories", "/wp/v2/tags"):
             terms = self.categories if route.endswith("categories") else self.tags

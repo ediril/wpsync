@@ -47,9 +47,10 @@ The post body in Markdown.
   `subtitle` with `show_in_rest`. Blank means none. Pull writes a post's
   subtitle when it has one. On a blog without the field, push sends the post
   without its subtitle and says so, and the file keeps it.
-- `categories` and `tags` are lists of names. An empty `categories` list means
-  Uncategorized, since WordPress keeps every post in at least one category;
-  push puts the post there and writes `Uncategorized` back into the file.
+- `categories` and `tags` are lists of names. An empty `categories` list uses
+  the blog's default category (from WordPress's **Settings > Writing**), since
+  WordPress keeps every post in at least one category; push puts the post there
+  and writes that category back into the file.
 
 The body is Markdown. Styling that plain Markdown cannot express uses
 Pandoc-style attributes, and only where a post has such styling:

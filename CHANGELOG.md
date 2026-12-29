@@ -152,8 +152,9 @@
 
 ### Fixed
 
-- A post with an empty `categories` list is put in Uncategorized, as in the
-  WordPress editor, instead of in no category.
+- A post with an empty `categories` list is put in the blog's WordPress default
+  category, as in the WordPress editor, instead of in no category or a
+  hardcoded `Uncategorized`.
 - Push shows an uploaded GIF at its original size, since the resized copies
   WordPress makes keep only the first frame of an animation.
 - Pull downloads the images a post shows when it links a local file that

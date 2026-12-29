@@ -63,7 +63,6 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
             "title": "",
             "meta": {"subtitle": ""},
             "status": "publish",
-            "categories": [3],
             "tags": [],
         }
     ]
@@ -76,7 +75,7 @@ def test_an_untitled_post_publishes_and_keeps_its_id_through_a_rename_and_title(
         "date: 2026-02-01 13:00\n"
         "status: public\n"
         "categories:\n"
-        "- Uncategorized\n"
+        "- News\n"
         "tags: []\n"
         "---\n"
         "\n"
@@ -453,14 +452,32 @@ def test_missing_terms_are_created_only_after_a_yes(tmp_path, store):
 
     run(store, wordpress, "push", "-y")
 
-    assert sorted(wordpress.categories.values()) == [
-        "Fresh",
-        "News",
-        "Travel",
-        "Uncategorized",
-    ]
+    assert sorted(wordpress.categories.values()) == ["Fresh", "News", "Travel"]
     assert "- Fresh\n- News\n" in path.read_text()
     assert "- new-tag\n" in path.read_text()
+
+
+def test_clearing_categories_on_an_existing_post_uses_the_blogs_default_category(
+    tmp_path, store
+):
+    wordpress = FakeWordPress(post_count=1, default_category=2)
+    add_profile(store, "myblog", tmp_path)
+    run(store, wordpress, "pull")
+    post = tmp_path / "content/imported/post-1.md"
+    post.write_text(post.read_text().replace("categories:\n- News", "categories: []"))
+
+    status, _, _ = run(store, wordpress, "push")
+
+    assert status == 0
+    assert wordpress.post(1)["categories"] == [2]
+    assert "categories:\n- Travel\n" in post.read_text()
+
+    wordpress.can_manage_options = False
+    post.write_text(post.read_text().replace("categories:\n- Travel", "categories: []"))
+    status, _, errors = run(store, wordpress, "push")
+    assert status == 1
+    assert "cannot read the blog's default category" in errors
+    assert wordpress.post(1)["categories"] == [2]
 
 
 def test_content_wordpress_changes_when_saving_is_reported(tmp_path, store):

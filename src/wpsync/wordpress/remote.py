@@ -37,7 +37,6 @@ from wpsync.wordpress.client import (
 from wpsync.wordpress.content import render_html, same_display, to_markdown
 
 PULL_FIELDS = FINGERPRINT_FIELDS + ",generated_slug,link"
-UNCATEGORIZED = "Uncategorized"
 
 
 class WordPressRemote:
@@ -55,6 +54,8 @@ class WordPressRemote:
         self._timezone: tzinfo | None = None
         self._terms: dict[str, dict[int, str]] = {}
         self._featured: set[str] | None = None
+        self._default_category: int | None = None
+        self._default_category_loaded = False
 
     def close(self) -> None:
         self.downloads.close()
@@ -118,7 +119,7 @@ class WordPressRemote:
         return [
             f"{label} '{name}'"
             for taxonomy, label, names in (
-                ("categories", "category", _categories(post)),
+                ("categories", "category", post.categories),
                 ("tags", "tag", post.tags),
             )
             for name in names
@@ -142,7 +143,19 @@ class WordPressRemote:
             # meta fields registered for the REST API.
             body["meta"] = {"subtitle": post.subtitle}
             body["status"] = "publish" if post.status is PostStatus.PUBLIC else "draft"
-            body["categories"] = self._term_ids("categories", _categories(post))
+            # On create, omitting categories lets WordPress assign its default
+            # category for any role; on update, an empty list would strip all
+            # categories, so send the blog's configured default_category ID.
+            if post.categories:
+                body["categories"] = self._term_ids("categories", post.categories)
+            elif post_id is not None:
+                default_id = self._default_category_id()
+                if default_id is None:
+                    raise WordPressError(
+                        "cannot clear categories: this account cannot read the "
+                        "blog's default category; choose a category in the header"
+                    )
+                body["categories"] = [default_id]
             body["tags"] = self._term_ids("tags", post.tags)
             if post.slug:
                 body["slug"] = post.slug
@@ -247,15 +260,16 @@ class WordPressRemote:
             has_subtitle_field=subtitle is not None,
         )
 
+    def _default_category_id(self) -> int | None:
+        if not self._default_category_loaded:
+            self._default_category = self.client.default_category()
+            self._default_category_loaded = True
+        return self._default_category
+
     def _term_names(self, taxonomy: str) -> dict[int, str]:
         if taxonomy not in self._terms:
             self._terms[taxonomy] = self.client.term_names(taxonomy)
         return self._terms[taxonomy]
-
-
-def _categories(post: Post) -> tuple[str, ...]:
-    """A post's categories; WordPress keeps a post without any in Uncategorized."""
-    return post.categories or (UNCATEGORIZED,)
 
 
 def _upload_stem(url: str) -> str:

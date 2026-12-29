@@ -34,13 +34,14 @@ from wpsync.documents import (
     Document,
     DocumentError,
     LocalDocument,
+    MissingHeader,
     content_bodies,
     display_path,
     duplicate_id_message,
     format_date,
     headerless_documents,
     name_title,
-    scan_documents,
+    post_files,
     scan_folder,
     scan_trash,
     slugify,
@@ -989,33 +990,56 @@ def _named_post(name: str) -> tuple[PurePosixPath, str, str]:
 
 def _ls(arguments: argparse.Namespace, session: _Session) -> str:
     profile, _ = _profile_root(arguments, session)
-    documents = scan_documents(profile.local_root)
-    if not documents:
+    scan = scan_folder(profile.local_root)
+    if not scan.documents and not scan.errors:
         return NO_POSTS
 
-    def order(item):  # noqa: ANN001, ANN202
-        post_id = item.document.post_id
-        return (post_id is None, int(post_id) if post_id else 0, str(item.path))
+    def order(item: tuple[str | None, Path, str, str, int, list[str]]) -> tuple:
+        post_id, path = item[0], item[1]
+        return (
+            post_id is None,
+            int(post_id) if post_id and post_id.isdigit() else 0,
+            str(path),
+        )
 
     records = read_records(profile.local_root, profile.api_root)
     heading = "Title" if arguments.long else "Title (file)"
     now = datetime.now(UTC)
+    entries: list[tuple[str | None, Path, str, str, int, list[str]]] = []
+    for item in scan.documents:
+        post = item.document.post
+        post_id = item.document.post_id
+        record = records.get(post_id) if post_id else None
+        missing = record.missing_files if record else ()
+        issues = len(missing) + (1 if post_id in scan.duplicate_ids else 0)
+        extra = [str(item.path), *([record.url] if record else [])]
+        entries.append(
+            (
+                post_id,
+                item.path,
+                _public(post, now),
+                post.title or "(no title)",
+                issues,
+                extra,
+            )
+        )
+    for path, error in scan.errors.items():
+        label = (
+            "(no header)" if isinstance(error, MissingHeader) else "(invalid header)"
+        )
+        entries.append((None, path, "", label, 1, [str(path)]))
+
     rows = [("ID", "Public", "Issues", heading)]
     details: list[list[str]] = [[]]
-    for item in sorted(documents, key=order):
-        post = item.document.post
-        post_id = item.document.post_id or "-"
-        record = records.get(post_id)
-        public = _public(post, now)
-        title = post.title or "(no title)"
-        missing = record.missing_files if record else ()
-        issues = str(len(missing)) if missing else "-"
+    for post_id, path, public, title, issue_count, extra in sorted(entries, key=order):
+        shown_id = post_id or "-"
+        issues = str(issue_count) if issue_count else "-"
         if arguments.long:
-            rows.append((post_id, public, issues, title))
-            details.append([str(item.path), *([record.url] if record else [])])
+            rows.append((shown_id, public, issues, title))
+            details.append(extra)
         else:
-            name = PurePosixPath(item.path).relative_to(CONTENT_DIR)
-            rows.append((post_id, public, issues, f"{title} ({name})"))
+            name = PurePosixPath(path).relative_to(CONTENT_DIR)
+            rows.append((shown_id, public, issues, f"{title} ({name})"))
             details.append([])
     widths = [max(len(row[i]) for row in rows) for i in range(3)]
     indent = " " * (sum(widths) + 6)
@@ -1111,12 +1135,44 @@ def _diff(arguments: argparse.Namespace, session: _Session) -> str:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
     scan = scan_folder(root)
-    documents = scan.documents if arguments.post is not None else scan.check_all()
     records = read_records(root, profile.api_root)
+    problem_entries: list[DiffEntry] = []
+    problem_notes: list[str] = []
+    if arguments.post is None:
+        documents = [
+            item
+            for item in scan.documents
+            if item.document.post_id not in scan.duplicate_ids
+        ]
+        compare_records = {
+            post_id: record
+            for post_id, record in records.items()
+            if post_id not in scan.duplicate_ids
+        }
+        for path, error in sorted(scan.errors.items()):
+            problem_entries.append(
+                DiffEntry(Action.CONFLICT, "l", None, PurePosixPath(path.as_posix()))
+            )
+            problem_notes.append(f"{display_path(path)}: {error}")
+        for post_id, paths in sorted(scan.duplicate_ids.items()):
+            presence = "" if post_id in records else "l"
+            for path in paths:
+                problem_entries.append(
+                    DiffEntry(
+                        Action.CONFLICT,
+                        presence,
+                        post_id,
+                        PurePosixPath(path.as_posix()),
+                    )
+                )
+            problem_notes.append(duplicate_id_message(post_id, paths))
+    else:
+        documents = scan.documents
+        compare_records = records
     chosen = select(
         arguments.post,
         documents,
-        records,
+        compare_records,
         root=root,
         base=base,
         errors=scan.errors,
@@ -1127,7 +1183,7 @@ def _diff(arguments: argparse.Namespace, session: _Session) -> str:
         root,
         profile.api_root,
         documents,
-        records,
+        compare_records,
         scope=_push_scope(arguments.post, chosen),
         save=False,
     )
@@ -1150,11 +1206,12 @@ def _diff(arguments: argparse.Namespace, session: _Session) -> str:
         )
     finally:
         remote.close()
-    if not result.entries:
+    entries = [*result.entries, *problem_entries]
+    if not entries:
         return NO_POSTS
     color = _use_color(session.stdout, session.environ)
     shown, hidden = [], Counter()
-    for entry in result.entries:
+    for entry in entries:
         visible = (
             arguments.all
             or entry.action not in (Action.UNCHANGED, *EXCLUDED, Action.KEPT)
@@ -1174,7 +1231,7 @@ def _diff(arguments: argparse.Namespace, session: _Session) -> str:
             if hidden[action]
         ]
         lines.append(f"Not shown: {', '.join(counts)}")
-    lines.extend(f"Note: {note}" for note in result.notes)
+    lines.extend(f"Note: {note}" for note in [*problem_notes, *result.notes])
     moves = _move_notes(followed.moves, done="push will update")
     lines.extend(f"Note: {note}" for note in moves)
     return "\n".join(lines)
@@ -1282,11 +1339,11 @@ def _open(arguments: argparse.Namespace, session: _Session) -> str:
     # forgotten, or the one being worked on.
     profile, _ = _profile_root(arguments, session)
     root = profile.local_root
-    documents = scan_documents(root)
-    if not documents:
+    files = post_files(root / CONTENT_DIR)
+    if not files:
         raise SelectionError(NO_POSTS)
-    latest = max(documents, key=lambda item: (root / item.path).stat().st_mtime)
-    return _open_file(session, root, PurePosixPath(latest.path))
+    latest = max(files, key=lambda path: path.stat().st_mtime)
+    return _open_file(session, root, PurePosixPath(latest.relative_to(root).as_posix()))
 
 
 def _open_file(session: _Session, root: Path, relative: PurePosixPath) -> str:
@@ -1714,7 +1771,7 @@ def _pull(arguments: argparse.Namespace, session: _Session) -> _Summary:
     root = profile.local_root
     yes = arguments.yes
     scan = scan_folder(root)
-    documents = scan.documents if arguments.post is not None else scan.check_all()
+    documents = scan.documents
     ids, slug = _pull_target(
         arguments.post,
         documents,

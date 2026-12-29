@@ -92,10 +92,11 @@
 
 ### Changed
 
-- Commands that target a single post (`push`, `diff`, `pull`, `show`, `open`,
-  `delete`, `move`, and `validate` with a post) now validate only that post,
-  ignoring unrelated headerless, invalid, or duplicate-ID sibling files.
-  Whole-folder commands still validate every file under `content/`.
+- Whole-folder `ls`, `diff`, `pull`, and `open` (without a name) no longer stop
+  on unrelated headerless, invalid, or duplicate-ID files under `content/`: `ls`
+  lists them with their issue count, `diff` shows them as `?` with notes, and
+  `pull` skips them. Whole-folder `push` and `validate` still validate every
+  file, while single-post commands validate only the named post.
 - A post changed both locally and on WordPress is no longer a conflict when
   the file already says what the blog shows: `diff` shows it unchanged, and
   push or pull records it without asking or rewriting the file.

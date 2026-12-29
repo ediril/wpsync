@@ -75,20 +75,49 @@ def test_single_post_commands_ignore_unrelated_broken_files_while_whole_folder_s
     (content / "dup-a.md").write_text("---\nid: 99\ntitle: Dup A\n---\n")
     (content / "dup-b.md").write_text("---\nid: 99\ntitle: Dup B\n---\n")
 
-    # Whole-folder commands still validate everything.
-    for command in (("push",), ("diff",), ("pull",), ("ls",)):
-        status, _, errors = run(store, wordpress, *command)
-        assert status == 1
-        assert "content/raw.md: no header" in errors
-        assert "content/broken.md:" in errors
-        assert "post id 99 is used by more than one file" in errors
+    # Whole-folder push still validates everything and stops.
+    status, _, errors = run(store, wordpress, "push")
+    assert status == 1
+    assert "content/raw.md: no header" in errors
+    assert "content/broken.md:" in errors
+    assert "post id 99 is used by more than one file" in errors
+
+    # Whole-folder ls, diff, pull, and open do not abort on broken/headerless files.
+    status, output, _ = run(store, wordpress, "ls")
+    assert status == 0
+    assert "(no header) (raw.md)" in output
+    assert "(invalid header) (broken.md)" in output
+    assert "Ready (ready.md)" in output
+    assert "Dup A (dup-a.md)" in output
+
+    status, output, _ = run(store, wordpress, "diff")
+    assert status == 0
+    assert "+  l ready.md" in output.splitlines()
+    assert "?  l raw.md" in output.splitlines()
+    assert "?  l broken.md" in output.splitlines()
+    assert "?  l dup-a.md" in output.splitlines()
+    assert "Note: raw.md: no header; run 'wpsync validate' to add one" in output
+
+    status, _, _ = run(store, wordpress, "pull")
+    assert status == 0
+
+    launched = []
+    assert (
+        invoke(
+            ["myblog", "open"],
+            store,
+            launch=launched.append,
+            password=None,
+        )[0]
+        == 0
+    )
+    assert len(launched) == 1
 
     # Single-post commands work on the named post despite unrelated broken files.
     assert run(store, wordpress, "diff", "ready.md")[0] == 0
     assert run(store, wordpress, "validate", "ready.md")[0] == 0
     assert run(store, wordpress, "push", "ready.md")[0] == 0
     assert run(store, wordpress, "show", "ready.md")[0] == 0
-    launched = []
     assert (
         invoke(
             ["myblog", "open", "ready.md"],
@@ -98,7 +127,7 @@ def test_single_post_commands_ignore_unrelated_broken_files_while_whole_folder_s
         )[0]
         == 0
     )
-    assert len(launched) == 1
+    assert len(launched) == 2
     assert run(store, wordpress, "pull", "ready.md")[0] == 0
     assert run(store, wordpress, "move", "ready.md", "content/notes")[0] == 0
     assert (content / "notes/ready.md").exists()

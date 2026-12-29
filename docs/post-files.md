@@ -202,12 +202,14 @@ title is the post's opening `# heading`, which moves into the header since the
 blog shows the title above the post, or else comes from the file name:
 `my-trip.md` gets `My trip`. Edit it before you set `status: public`.
 
-Whole-folder commands (`ls`, `diff`, `push`, `pull`, and `validate` without a
-post) stop on any file with no header, an invalid header, or a duplicate `id`.
-Commands that name one post (`push`, `diff`, `pull`, `show`, `open`, `delete`,
-`move`, and `validate` with a post) validate only that post, so unrelated drafts
-or broken files do not block working on it; they still stop if the named file
-itself is invalid or shares its `id` with another file.
+Whole-folder `push` and `validate` stop on any file with no header, an invalid
+header, or a duplicate `id` (`validate` adds missing headers first). `ls` lists
+those files with an issue count, `diff` shows them as `?` with a note, `pull`
+leaves unrelated broken files alone, and `open` without a name opens the most
+recently modified file. Commands that name one post (`push`, `diff`, `pull`,
+`show`, `open`, `delete`, `move`, and `validate` with a post) validate only
+that post, still stopping if the named file itself is invalid or shares its
+`id` with another file.
 
 ## Opening a post
 

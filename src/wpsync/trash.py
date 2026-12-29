@@ -15,7 +15,7 @@ from wpsync.documents import (
     TRASH_DIR,
     Document,
     LocalDocument,
-    scan_documents,
+    content_bodies,
     write_document,
 )
 from wpsync.media import post_images
@@ -65,9 +65,9 @@ def delete_post(
     """
     shown_elsewhere = {
         image
-        for item in scan_documents(root)
-        if PurePosixPath(item.path) != path
-        for image in post_images(PurePosixPath(item.path), item.document.post.body)
+        for other, body in content_bodies(root)
+        if other != path
+        for image in post_images(other, body)
     }
     own = sorted(post_images(path, document.post.body) - shown_elsewhere)
     trashed = _free_path(root, PurePosixPath(TRASH_DIR) / path)

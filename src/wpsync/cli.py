@@ -34,11 +34,14 @@ from wpsync.documents import (
     Document,
     DocumentError,
     LocalDocument,
+    content_bodies,
     display_path,
+    duplicate_id_message,
     format_date,
     headerless_documents,
     name_title,
     scan_documents,
+    scan_folder,
     scan_trash,
     slugify,
     write_document,
@@ -945,7 +948,7 @@ def _create(arguments: argparse.Namespace, session: _Session) -> str:
     if slug:
         users = [
             item.path
-            for item in scan_documents(root)
+            for item in scan_folder(root).documents
             if item.document.post.slug == slug
         ]
         if users:
@@ -1066,8 +1069,15 @@ def _one_post(
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
     records = read_records(root, profile.api_root)
+    scan = scan_folder(root)
     selection = select(
-        arguments.post, scan_documents(root), records, root=root, base=base
+        arguments.post,
+        scan.documents,
+        records,
+        root=root,
+        base=base,
+        errors=scan.errors,
+        duplicate_ids=scan.duplicate_ids,
     )
     if not selection.documents:
         raise SelectionError(f"post {arguments.post} has no local file")
@@ -1100,9 +1110,18 @@ def _show(arguments: argparse.Namespace, session: _Session) -> str:
 def _diff(arguments: argparse.Namespace, session: _Session) -> str:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
-    documents = scan_documents(root)
+    scan = scan_folder(root)
+    documents = scan.documents if arguments.post is not None else scan.check_all()
     records = read_records(root, profile.api_root)
-    chosen = select(arguments.post, documents, records, root=root, base=base)
+    chosen = select(
+        arguments.post,
+        documents,
+        records,
+        root=root,
+        base=base,
+        errors=scan.errors,
+        duplicate_ids=scan.duplicate_ids,
+    )
     # Preview what push does first: update the image paths of moved posts.
     followed = follow_moves(
         root,
@@ -1213,15 +1232,33 @@ def _status_line(
 
 
 def _pull_target(
-    selector: str | None, documents: list[LocalDocument], root: Path, base: Path
+    selector: str | None,
+    documents: list[LocalDocument],
+    root: Path,
+    base: Path,
+    *,
+    errors: Mapping[Path, DocumentError] | None = None,
+    duplicate_ids: Mapping[str, tuple[Path, ...]] | None = None,
 ) -> tuple[list[str] | None, str | None]:
     """The post IDs or slug a pull selector names; a slug may be remote only."""
     if selector is None:
         return None, None
     if selector.isdigit():
+        if duplicate_ids and selector in duplicate_ids:
+            raise DocumentError(
+                duplicate_id_message(selector, duplicate_ids[selector])
+            )
         return [selector], None
     if "/" in selector or selector.endswith(".md"):
-        chosen = select(selector, documents, {}, root=root, base=base).documents
+        chosen = select(
+            selector,
+            documents,
+            {},
+            root=root,
+            base=base,
+            errors=errors,
+            duplicate_ids=duplicate_ids,
+        ).documents
         post_id = chosen[0].document.post_id
         if post_id is None:
             raise SelectionError(
@@ -1230,7 +1267,10 @@ def _pull_target(
         return [post_id], None
     local = [d for d in documents if d.document.post.slug == selector]
     if local and local[0].document.post_id:
-        return [local[0].document.post_id], None
+        post_id = local[0].document.post_id
+        if duplicate_ids and post_id in duplicate_ids:
+            raise DocumentError(duplicate_id_message(post_id, duplicate_ids[post_id]))
+        return [post_id], None
     return None, selector
 
 
@@ -1480,18 +1520,41 @@ def _move(arguments: argparse.Namespace, session: _Session) -> str:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
     content = (root / CONTENT_DIR).resolve()
-    documents = scan_documents(root)
+    scan = scan_folder(root)
     source = (base / arguments.source).resolve()
     if source.is_dir():
         if not source.is_relative_to(content) or source == content:
             raise SelectionError(f"{arguments.source} is not a folder under content/")
-        moving = [
-            d for d in documents if (root / d.path).resolve().is_relative_to(source)
+        folder_errors = [
+            f"{path}: {error}"
+            for path, error in sorted(scan.errors.items())
+            if (root / path).resolve().is_relative_to(source)
         ]
+        moving = [
+            d
+            for d in scan.documents
+            if (root / d.path).resolve().is_relative_to(source)
+        ]
+        for item in moving:
+            post_id = item.document.post_id
+            if post_id is not None and post_id in scan.duplicate_ids:
+                folder_errors.append(
+                    duplicate_id_message(post_id, scan.duplicate_ids[post_id])
+                )
+        if folder_errors:
+            raise DocumentError("\n".join(dict.fromkeys(folder_errors)))
         if not moving:
             raise SelectionError(f"{arguments.source} has no post files")
     else:
-        moving = select(arguments.source, documents, {}, root=root, base=base).documents
+        moving = select(
+            arguments.source,
+            scan.documents,
+            {},
+            root=root,
+            base=base,
+            errors=scan.errors,
+            duplicate_ids=scan.duplicate_ids,
+        ).documents
         source = (root / moving[0].path).resolve()
     destination = (base / arguments.destination).resolve()
     if destination.is_dir():
@@ -1511,13 +1574,13 @@ def _move(arguments: argparse.Namespace, session: _Session) -> str:
     if target.is_relative_to(source):
         raise SelectionError(f"cannot move {arguments.source} into itself")
     moved_files = {(root / d.path).resolve() for d in moving}
-    for item in documents:
-        if (root / item.path).resolve() in moved_files:
+    for path, body in content_bodies(root):
+        if (root / path).resolve() in moved_files:
             continue
-        for image in post_images(PurePosixPath(item.path), item.document.post.body):
+        for image in post_images(path, body):
             if (root / image).resolve().is_relative_to(source):
                 raise SelectionError(
-                    f"{display_path(item.path)} shows {display_path(image)}, "
+                    f"{display_path(path)} shows {display_path(image)}, "
                     f"which would move with {arguments.source}"
                 )
     folder = source.is_dir()
@@ -1532,7 +1595,7 @@ def _move(arguments: argparse.Namespace, session: _Session) -> str:
     followed = follow_moves(
         root,
         profile.api_root,
-        scan_documents(root),
+        scan_folder(root).documents,
         read_records(root, profile.api_root),
         scope=set(),
         previous=previous,
@@ -1557,9 +1620,18 @@ def _validate(arguments: argparse.Namespace, session: _Session) -> _Summary:
     root = profile.local_root
     lines = [f"  ~ {note}" for note in _add_headers(root, base, arguments.post)]
     updated = len(lines)
-    documents = scan_documents(root, skip_headerless=arguments.post is not None)
+    scan = scan_folder(root)
+    documents = scan.documents if arguments.post is not None else scan.check_all()
     records = read_records(root, profile.api_root)
-    chosen = select(arguments.post, documents, records, root=root, base=base)
+    chosen = select(
+        arguments.post,
+        documents,
+        records,
+        root=root,
+        base=base,
+        errors=scan.errors,
+        duplicate_ids=scan.duplicate_ids,
+    )
     followed = follow_moves(
         root,
         profile.api_root,
@@ -1610,10 +1682,25 @@ def _add_headers(root: Path, base: Path, selector: str | None) -> list[str]:
     from_heading = {item.path: heading for item, heading in pending}
     chosen = [item for item, _ in pending]
     if selector is not None and chosen:
+        scan = scan_folder(root)
+        other_errors = {
+            path: error
+            for path, error in scan.errors.items()
+            if path not in from_heading
+        }
         try:
-            chosen = select(selector, chosen, {}, root=root, base=base).documents
-        except SelectionError:
+            picked = select(
+                selector,
+                [*scan.documents, *chosen],
+                {},
+                root=root,
+                base=base,
+                errors=other_errors,
+            ).documents
+        except (SelectionError, DocumentError):
             chosen = []
+        else:
+            chosen = [item for item in picked if item.path in from_heading]
     notes = []
     for item in chosen:
         write_document(root / item.path, item.document)
@@ -1626,8 +1713,16 @@ def _pull(arguments: argparse.Namespace, session: _Session) -> _Summary:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
     yes = arguments.yes
-    documents = scan_documents(root)
-    ids, slug = _pull_target(arguments.post, documents, root, base)
+    scan = scan_folder(root)
+    documents = scan.documents if arguments.post is not None else scan.check_all()
+    ids, slug = _pull_target(
+        arguments.post,
+        documents,
+        root,
+        base,
+        errors=scan.errors,
+        duplicate_ids=scan.duplicate_ids,
+    )
     followed = follow_moves(
         root,
         profile.api_root,
@@ -1672,6 +1767,7 @@ def _pull(arguments: argparse.Namespace, session: _Session) -> _Summary:
             progress.report,
             started,
             progress.step,
+            duplicate_ids=scan.duplicate_ids,
         )
         result = puller.pull(ids=ids, slug=slug)
     finally:
@@ -1709,9 +1805,18 @@ def _move_notes(moves: list[Move], done: str = "updated") -> list[str]:
 def _push(arguments: argparse.Namespace, session: _Session) -> _Summary:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
-    documents = scan_documents(root)
+    scan = scan_folder(root)
+    documents = scan.documents if arguments.post is not None else scan.check_all()
     records = read_records(root, profile.api_root)
-    chosen = select(arguments.post, documents, records, root=root, base=base)
+    chosen = select(
+        arguments.post,
+        documents,
+        records,
+        root=root,
+        base=base,
+        errors=scan.errors,
+        duplicate_ids=scan.duplicate_ids,
+    )
     followed = follow_moves(
         root,
         profile.api_root,

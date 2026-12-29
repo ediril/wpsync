@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import difflib
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -13,8 +13,10 @@ from typing import Generic, Protocol, TypeVar
 from wpsync.documents import (
     CONTENT_DIR,
     FIELDS,
+    DocumentError,
     LocalDocument,
     body_checksum,
+    duplicate_id_message,
     fields_checksum,
     format_date,
 )
@@ -88,35 +90,47 @@ def select(
     *,
     root: Path,
     base: Path,
+    errors: Mapping[Path, DocumentError] | None = None,
+    duplicate_ids: Mapping[str, tuple[Path, ...]] | None = None,
 ) -> Selection:
     """Narrow to one post chosen by post ID, file, slug, or title.
 
     A file name without a folder is looked for under the current directory
-    first, then in every folder under content/.
+    first, then in every folder under content/. When errors or duplicate_ids
+    from a folder scan are given, a problem stops selection only if it belongs
+    to the chosen post.
     """
     if selector is None:
         return Selection(documents, records)
+    errors = errors or {}
+    duplicate_ids = duplicate_ids or {}
     if selector.isdigit():
+        if selector in duplicate_ids:
+            raise DocumentError(
+                duplicate_id_message(selector, duplicate_ids[selector])
+            )
         chosen = [item for item in documents if item.document.post_id == selector]
         if chosen or selector in records:
             record = {selector: records[selector]} if selector in records else {}
             return Selection(chosen, record)
         raise SelectionError(f"no local post has id {selector}")
     if "/" in selector:
-        chosen = _at_path(selector, documents, root, base)
+        chosen = _at_path(selector, documents, errors, root, base)
         if not chosen:
             raise SelectionError(f"{selector} is not a post file under {CONTENT_DIR}/")
     elif selector.endswith(".md"):
-        chosen = _at_path(selector, documents, root, base) or [
-            item for item in documents if PurePosixPath(item.path).name == selector
-        ]
+        chosen = _at_path(selector, documents, errors, root, base) or _by_file_part(
+            selector, documents, errors, lambda path: path.name == selector
+        )
         if not chosen:
             raise SelectionError(f"no post file is named {selector}")
     else:
         title = selector.casefold()
         chosen = (
             [item for item in documents if item.document.post.slug == selector]
-            or [item for item in documents if PurePosixPath(item.path).stem == selector]
+            or _by_file_part(
+                selector, documents, errors, lambda path: path.stem == selector
+            )
             or [
                 item
                 for item in documents
@@ -131,19 +145,56 @@ def select(
         paths = ", ".join(str(item.path) for item in chosen)
         raise SelectionError(f"'{selector}' matches {paths}")
     post_id = chosen[0].document.post_id
+    if post_id is not None and post_id in duplicate_ids:
+        raise DocumentError(duplicate_id_message(post_id, duplicate_ids[post_id]))
     record = {post_id: records[post_id]} if post_id in records else {}
     return Selection(chosen, record)
 
 
 def _at_path(
-    selector: str, documents: list[LocalDocument], root: Path, base: Path
+    selector: str,
+    documents: list[LocalDocument],
+    errors: Mapping[Path, DocumentError],
+    root: Path,
+    base: Path,
 ) -> list[LocalDocument]:
     path = (base / selector).resolve()
     try:
         relative = PurePosixPath(path.relative_to(root).as_posix())
     except ValueError as error:
         raise SelectionError(f"{selector} is outside the profile folder") from error
+    for broken, error in errors.items():
+        if PurePosixPath(broken.as_posix()) == relative:
+            raise DocumentError(f"{broken}: {error}")
     return [item for item in documents if PurePosixPath(item.path) == relative]
+
+
+def _by_file_part(
+    selector: str,
+    documents: list[LocalDocument],
+    errors: Mapping[Path, DocumentError],
+    matches: Callable[[PurePosixPath], bool],
+) -> list[LocalDocument]:
+    valid = [item for item in documents if matches(PurePosixPath(item.path))]
+    broken = [
+        (path, error)
+        for path, error in errors.items()
+        if matches(PurePosixPath(path.as_posix()))
+    ]
+    if len(valid) + len(broken) > 1:
+        paths = ", ".join(
+            sorted(
+                [
+                    *(str(item.path) for item in valid),
+                    *(str(path) for path, _ in broken),
+                ]
+            )
+        )
+        raise SelectionError(f"'{selector}' matches {paths}")
+    if broken:
+        path, error = broken[0]
+        raise DocumentError(f"{path}: {error}")
+    return valid
 
 
 class Candidate(Protocol):

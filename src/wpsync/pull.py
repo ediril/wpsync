@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Protocol
@@ -11,9 +11,11 @@ from typing import Protocol
 from wpsync.documents import (
     CONTENT_DIR,
     Document,
+    DocumentError,
     LocalDocument,
     body_checksum,
     display_path,
+    duplicate_id_message,
     fields_checksum,
     parse_document,
     serialize_document,
@@ -103,6 +105,7 @@ class Puller:
         report: Callable[[Outcome], None],
         started: Callable[[int], None],
         advanced: Callable[[], None],
+        duplicate_ids: Mapping[str, tuple[Path, ...]] | None = None,
     ) -> None:
         self.root = root
         self.api_root = api_root
@@ -112,6 +115,7 @@ class Puller:
         self.report = report
         self.started = started
         self.advanced = advanced
+        self.duplicate_ids = duplicate_ids or {}
         self.library = MediaLibrary(root, media)
         self.documents = {
             d.document.post_id: d for d in documents if d.document.post_id
@@ -144,6 +148,10 @@ class Puller:
         return self.result
 
     def _pull_post(self, post: FetchedPost) -> None:
+        if post.id in self.duplicate_ids:
+            raise DocumentError(
+                duplicate_id_message(post.id, self.duplicate_ids[post.id])
+            )
         document = self.documents.get(post.id)
         record = self.records.get(post.id)
         if record is not None and document is None:

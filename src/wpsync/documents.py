@@ -12,6 +12,7 @@ import json
 import os
 import re
 import unicodedata
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -64,6 +65,31 @@ class LocalDocument:
     path: Path
     """Relative to the profile's local root."""
     document: Document
+
+
+def duplicate_id_message(post_id: str, paths: Sequence[Path]) -> str:
+    listed = ", ".join(str(path) for path in paths)
+    return f"post id {post_id} is used by more than one file: {listed}"
+
+
+@dataclass(frozen=True)
+class Scan:
+    """Every post file under content/, keeping readable files and problems apart."""
+
+    documents: list[LocalDocument]
+    errors: dict[Path, DocumentError]
+    """Unreadable or invalid files, keyed by path relative to the profile root."""
+    duplicate_ids: dict[str, tuple[Path, ...]]
+    """Post IDs claimed by more than one readable file."""
+
+    def check_all(self) -> list[LocalDocument]:
+        """Raise DocumentError if any file is invalid or shares an ID."""
+        problems = [f"{path}: {error}" for path, error in sorted(self.errors.items())]
+        for post_id, paths in sorted(self.duplicate_ids.items()):
+            problems.append(duplicate_id_message(post_id, paths))
+        if problems:
+            raise DocumentError("\n".join(problems))
+        return self.documents
 
 
 def _scalar(node: Node, key: str) -> str:
@@ -252,52 +278,59 @@ def post_files(posts_dir: Path) -> list[Path]:
     return sorted(files)
 
 
-def _read_folder(
-    root: Path, folder: str, *, skip_headerless: bool = False
-) -> tuple[list[LocalDocument], list[str]]:
+def scan_trash(root: Path) -> list[LocalDocument]:
+    """Read the post files in the profile folder's trash."""
     documents: list[LocalDocument] = []
     problems: list[str] = []
-    for path in post_files(root / folder):
+    for path in post_files(root / TRASH_DIR):
         relative = path.relative_to(root)
         try:
             documents.append(LocalDocument(relative, _load(path)))
-        except MissingHeader as error:
-            if not skip_headerless:
-                problems.append(f"{relative}: {error}")
         except DocumentError as error:
             problems.append(f"{relative}: {error}")
-    return documents, problems
-
-
-def scan_trash(root: Path) -> list[LocalDocument]:
-    """Read the post files in the profile folder's trash."""
-    documents, problems = _read_folder(root, TRASH_DIR)
     if problems:
         raise DocumentError("\n".join(problems))
     return documents
 
 
-def scan_documents(root: Path, *, skip_headerless: bool = False) -> list[LocalDocument]:
-    """Read every post file under the root, reporting all problems together.
-
-    With skip_headerless, a file with no header is left out instead.
-    """
-    documents, problems = _read_folder(
-        root, CONTENT_DIR, skip_headerless=skip_headerless
-    )
+def scan_folder(root: Path) -> Scan:
+    """Read every post file under content/, collecting errors without raising."""
+    documents: list[LocalDocument] = []
+    errors: dict[Path, DocumentError] = {}
+    for path in post_files(root / CONTENT_DIR):
+        relative = path.relative_to(root)
+        try:
+            documents.append(LocalDocument(relative, _load(path)))
+        except DocumentError as error:
+            errors[relative] = error
     users: dict[str, list[Path]] = {}
     for item in documents:
         if item.document.post_id is not None:
             users.setdefault(item.document.post_id, []).append(item.path)
-    for post_id, paths in sorted(users.items()):
-        if len(paths) > 1:
-            listed = ", ".join(str(path) for path in paths)
-            problems.append(
-                f"post id {post_id} is used by more than one file: {listed}"
-            )
-    if problems:
-        raise DocumentError("\n".join(problems))
-    return documents
+    duplicate_ids = {
+        post_id: tuple(paths) for post_id, paths in users.items() if len(paths) > 1
+    }
+    return Scan(documents, errors, duplicate_ids)
+
+
+def scan_documents(root: Path) -> list[LocalDocument]:
+    """Read every post file under the root, reporting all problems together."""
+    return scan_folder(root).check_all()
+
+
+def content_bodies(root: Path) -> Iterator[tuple[PurePosixPath, str]]:
+    """Every post file's path and Markdown text under content/, valid or not."""
+    for path in post_files(root / CONTENT_DIR):
+        relative = PurePosixPath(path.relative_to(root).as_posix())
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        try:
+            body = parse_document(text).post.body
+        except DocumentError:
+            body = text
+        yield relative, body
 
 
 def headerless_documents(root: Path) -> list[tuple[LocalDocument, bool]]:

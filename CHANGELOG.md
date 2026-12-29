@@ -92,6 +92,10 @@
 
 ### Changed
 
+- Commands that target a single post (`push`, `diff`, `pull`, `show`, `open`,
+  `delete`, `move`, and `validate` with a post) now validate only that post,
+  ignoring unrelated headerless, invalid, or duplicate-ID sibling files.
+  Whole-folder commands still validate every file under `content/`.
 - A post changed both locally and on WordPress is no longer a conflict when
   the file already says what the blog shows: `diff` shows it unchanged, and
   push or pull records it without asking or rewriting the file.

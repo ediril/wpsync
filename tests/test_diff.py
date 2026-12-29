@@ -198,6 +198,80 @@ def test_ls_lists_local_posts_without_contacting_the_blog(tmp_path, store, monke
     assert ls("-l", stdout=Terminal())[2] == "                          conte…"
 
 
+def test_ls_filters_by_visibility_issues_terms_and_folder(tmp_path, store):
+    wordpress = FakeWordPress(post_count=3)
+    add_profile(store, "myblog", tmp_path)
+    synced(tmp_path, wordpress, 1, "notes/live.md")
+    edit(
+        tmp_path / "content/notes/live.md",
+        "categories: []\ntags: []",
+        "categories:\n- Notes\ntags:\n- python",
+    )
+    new_post(
+        tmp_path,
+        "notes/unpushed.md",
+        title="Unpushed",
+        status=PostStatus.PUBLIC,
+        categories=("Notes",),
+    )
+    new_post(
+        tmp_path,
+        "later.md",
+        title="Later",
+        status=PostStatus.PUBLIC,
+        date=datetime(2099, 1, 2, tzinfo=UTC),
+    )
+    new_post(
+        tmp_path,
+        "idea.md",
+        title="Idea",
+        status=PostStatus.PRIVATE,
+        tags=("python",),
+    )
+    (tmp_path / "content/notes/raw.md").write_text("# Draft\n")
+
+    def titles(*arguments):
+        status, output, errors = invoke(
+            ["myblog", "ls", *arguments], store, wordpress=wordpress, password=None
+        )
+        assert (status, errors) == (0, "")
+        return output.splitlines()
+
+    assert len(titles("--public")) == 4  # header + live, unpushed, later
+    assert [line.split()[-1] for line in titles("--public")[1:]] == [
+        "(notes/live.md)",
+        "(later.md)",
+        "(notes/unpushed.md)",
+    ]
+    assert [line.split()[-1] for line in titles("-p")[1:]] == ["(notes/live.md)"]
+    assert [line.split()[-1] for line in titles("--private")[1:]] == ["(idea.md)"]
+    assert [line.split()[-1] for line in titles("--scheduled")[1:]] == ["(later.md)"]
+    assert [line.split()[-1] for line in titles("-i")[1:]] == ["(notes/raw.md)"]
+    assert [line.split()[-1] for line in titles("-c", "notes")[1:]] == [
+        "(notes/live.md)",
+        "(notes/unpushed.md)",
+    ]
+    assert [line.split()[-1] for line in titles("-t", "PYTHON")[1:]] == [
+        "(notes/live.md)",
+        "(idea.md)",
+    ]
+    assert [line.split()[-1] for line in titles("notes")[1:]] == [
+        "(notes/live.md)",
+        "(notes/raw.md)",
+        "(notes/unpushed.md)",
+    ]
+    assert [line.split()[-1] for line in titles("content/notes", "-p")[1:]] == [
+        "(notes/live.md)"
+    ]
+    assert titles("--public", "-i") == ["No matching posts."]
+
+    status, _, errors = invoke(
+        ["myblog", "ls", "missing-dir"], store, wordpress=wordpress, password=None
+    )
+    assert status == 1
+    assert "missing-dir is not a folder under content/" in errors
+
+
 def test_show_finds_a_post_by_id_slug_file_or_title(tmp_path, store):
     wordpress = FakeWordPress(post_count=3)
     add_profile(store, "myblog", tmp_path)

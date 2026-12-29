@@ -463,17 +463,67 @@ def build_parser() -> argparse.ArgumentParser:
     ls = subparsers.add_parser(
         "ls",
         help="list local posts and how many issues each has",
-        usage="wpsync ls [-l]\n       wpsync PROFILE ls [-l]",
+        usage=(
+            "wpsync ls [FOLDER] [-l] [--public|--published|--private|--scheduled] "
+            "[-i] [-c NAME] [-t NAME]\n"
+            "       wpsync PROFILE ls [FOLDER] [options]"
+        ),
         description=(
             "List the post files in this profile without contacting the blog. On a "
             "terminal, lines are cut to fit instead of wrapping."
         ),
     )
     ls.add_argument(
+        "folder",
+        nargs="?",
+        metavar="FOLDER",
+        help="only posts under this folder in content/",
+    )
+    ls.add_argument(
         "-l",
         "--long",
         action="store_true",
         help="show each post's file and URL on their own lines",
+    )
+    visibility = ls.add_mutually_exclusive_group()
+    visibility.add_argument(
+        "--public",
+        action="store_true",
+        help="only posts with status public (including scheduled)",
+    )
+    visibility.add_argument(
+        "-p",
+        "--published",
+        action="store_true",
+        help="only published posts (synced, public, and not future-dated)",
+    )
+    visibility.add_argument(
+        "--private",
+        action="store_true",
+        help="only posts with status private",
+    )
+    visibility.add_argument(
+        "--scheduled",
+        action="store_true",
+        help="only public posts whose date is still ahead",
+    )
+    ls.add_argument(
+        "-i",
+        "--issues",
+        action="store_true",
+        help="only posts with issues",
+    )
+    ls.add_argument(
+        "-c",
+        "--category",
+        metavar="NAME",
+        help="only posts in this category",
+    )
+    ls.add_argument(
+        "-t",
+        "--tag",
+        metavar="NAME",
+        help="only posts with this tag",
     )
 
     show = subparsers.add_parser(
@@ -988,24 +1038,104 @@ def _named_post(name: str) -> tuple[PurePosixPath, str, str]:
     return PurePosixPath(CONTENT_DIR, folder, f"{slug}.md"), title, slug
 
 
+@dataclass(frozen=True)
+class _ListItem:
+    post_id: str | None
+    path: Path
+    public: str
+    title: str
+    issues: int
+    details: list[str]
+    post: Post | None = None
+
+
+def _ls_folder(folder: str, root: Path, base: Path) -> Path:
+    """Resolve an ls folder filter under content/."""
+    content = (root / CONTENT_DIR).resolve()
+    candidate = (base / folder).resolve()
+    if candidate.is_dir() and candidate.is_relative_to(content):
+        return candidate
+    if (
+        base != content
+        and not folder.startswith("/")
+        and ".." not in PurePosixPath(folder).parts
+    ):
+        under_content = (content / folder).resolve()
+        if under_content.is_dir() and under_content.is_relative_to(content):
+            return under_content
+    raise SelectionError(f"{folder} is not a folder under {CONTENT_DIR}/")
+
+
+def _matches_ls_filters(
+    item: _ListItem,
+    arguments: argparse.Namespace,
+    *,
+    root: Path,
+    folder: Path | None,
+    now: datetime,
+) -> bool:
+    if folder is not None and not (root / item.path).resolve().is_relative_to(folder):
+        return False
+    if arguments.issues and not item.issues:
+        return False
+    post = item.post
+    if arguments.public:
+        if post is None or post.status is not PostStatus.PUBLIC:
+            return False
+    elif arguments.published:
+        if (
+            post is None
+            or item.post_id is None
+            or post.status is not PostStatus.PUBLIC
+            or (post.date is not None and post.date > now)
+        ):
+            return False
+    elif arguments.private:
+        if post is None or post.status is not PostStatus.PRIVATE:
+            return False
+    elif arguments.scheduled:
+        if (
+            post is None
+            or post.status is not PostStatus.PUBLIC
+            or post.date is None
+            or post.date <= now
+        ):
+            return False
+    if arguments.category is not None:
+        wanted = arguments.category.casefold()
+        if post is None or wanted not in {c.casefold() for c in post.categories}:
+            return False
+    if arguments.tag is not None:
+        wanted = arguments.tag.casefold()
+        if post is None or wanted not in {t.casefold() for t in post.tags}:
+            return False
+    return True
+
+
 def _ls(arguments: argparse.Namespace, session: _Session) -> str:
-    profile, _ = _profile_root(arguments, session)
-    scan = scan_folder(profile.local_root)
+    profile, base = _profile_root(arguments, session)
+    root = profile.local_root
+    folder = (
+        _ls_folder(arguments.folder, root, base)
+        if arguments.folder is not None
+        else None
+    )
+    scan = scan_folder(root)
     if not scan.documents and not scan.errors:
         return NO_POSTS
 
-    def order(item: tuple[str | None, Path, str, str, int, list[str]]) -> tuple:
-        post_id, path = item[0], item[1]
+    def order(item: _ListItem) -> tuple:
+        post_id = item.post_id
         return (
             post_id is None,
             int(post_id) if post_id and post_id.isdigit() else 0,
-            str(path),
+            str(item.path),
         )
 
-    records = read_records(profile.local_root, profile.api_root)
+    records = read_records(root, profile.api_root)
     heading = "Title" if arguments.long else "Title (file)"
     now = datetime.now(UTC)
-    entries: list[tuple[str | None, Path, str, str, int, list[str]]] = []
+    entries: list[_ListItem] = []
     for item in scan.documents:
         post = item.document.post
         post_id = item.document.post_id
@@ -1014,32 +1144,41 @@ def _ls(arguments: argparse.Namespace, session: _Session) -> str:
         issues = len(missing) + (1 if post_id in scan.duplicate_ids else 0)
         extra = [str(item.path), *([record.url] if record else [])]
         entries.append(
-            (
+            _ListItem(
                 post_id,
                 item.path,
                 _public(post, now),
                 post.title or "(no title)",
                 issues,
                 extra,
+                post,
             )
         )
     for path, error in scan.errors.items():
         label = (
             "(no header)" if isinstance(error, MissingHeader) else "(invalid header)"
         )
-        entries.append((None, path, "", label, 1, [str(path)]))
+        entries.append(_ListItem(None, path, "", label, 1, [str(path)]))
+
+    filtered = [
+        entry
+        for entry in entries
+        if _matches_ls_filters(entry, arguments, root=root, folder=folder, now=now)
+    ]
+    if not filtered:
+        return "No matching posts."
 
     rows = [("ID", "Public", "Issues", heading)]
     details: list[list[str]] = [[]]
-    for post_id, path, public, title, issue_count, extra in sorted(entries, key=order):
-        shown_id = post_id or "-"
-        issues = str(issue_count) if issue_count else "-"
+    for entry in sorted(filtered, key=order):
+        shown_id = entry.post_id or "-"
+        issues = str(entry.issues) if entry.issues else "-"
         if arguments.long:
-            rows.append((shown_id, public, issues, title))
-            details.append(extra)
+            rows.append((shown_id, entry.public, issues, entry.title))
+            details.append(entry.details)
         else:
-            name = PurePosixPath(path).relative_to(CONTENT_DIR)
-            rows.append((shown_id, public, issues, f"{title} ({name})"))
+            name = PurePosixPath(entry.path).relative_to(CONTENT_DIR)
+            rows.append((shown_id, entry.public, issues, f"{entry.title} ({name})"))
             details.append([])
     widths = [max(len(row[i]) for row in rows) for i in range(3)]
     indent = " " * (sum(widths) + 6)

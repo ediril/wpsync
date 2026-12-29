@@ -4,6 +4,10 @@
 
 ### Added
 
+- Filters for `ls`: `--public` (including scheduled), `-p` / `--published`
+  (synced, public, and not future-dated), `--private`, `--scheduled`, `-i` /
+  `--issues`, `-c` / `--category`, `-t` / `--tag`, and an optional subfolder
+  under `content/`.
 - Tab completion in zsh and bash, installed by `wpsync setup`: commands,
   profile names, and the file names of a profile's posts from anywhere in its
   folder, or from any folder after a profile name.

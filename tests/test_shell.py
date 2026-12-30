@@ -133,7 +133,6 @@ def test_completion_offers_post_file_names_from_the_profile(
     )
     assert complete(store, "pu", "t") == (0, [])
     assert complete(store, "pu") == (0, ["pull", "push"])
-    assert complete(store, "move", "trip.md", "") == (2, [])
 
     monkeypatch.chdir(tmp_path)
     assert complete(store, "push", "") == (0, [])

@@ -129,8 +129,6 @@ def test_single_post_commands_ignore_unrelated_broken_files_while_whole_folder_s
     )
     assert len(launched) == 2
     assert run(store, wordpress, "pull", "ready.md")[0] == 0
-    assert run(store, wordpress, "move", "ready.md", "content/notes")[0] == 0
-    assert (content / "notes/ready.md").exists()
     assert run(store, wordpress, "create", "fresh-idea")[0] == 0
     assert run(store, wordpress, "delete", "ready.md", "-y")[0] == 0
 

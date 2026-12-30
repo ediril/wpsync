@@ -1,9 +1,5 @@
 # Work Queue
 
-- [ ] Pass `followed.records` (not the pre-move `records`) to `Pusher` in
-  `_push` (`src/wpsync/cli.py`): after a moved post's image paths are rebased,
-  a header-only push or unpublish currently overwrites `state.db` with the old
-  `body_checksum`, leaving the post looking modified on the next `diff`.
 - [ ] In `delete_post` (`src/wpsync/trash.py`), do not move a local image file
   into `.trash/` while keeping its `media` row in `state.db` when
   `remote.media_in_use()` keeps the image on WordPress (e.g. used by a page):
@@ -36,8 +32,8 @@
   `COMMANDS` (e.g. `push`, `ls`), since `_resolve_invocation` cannot use them
   as a profile prefix.
 - [ ] Reject hidden (dot-prefixed) folder segments in `create` / `_named_post`
-  (`src/wpsync/cli.py`), matching `move`, so `create` never writes files under
-  `content/` that WPSync immediately ignores.
+  (`src/wpsync/cli.py`), so `create` never writes files under `content/` that
+  WPSync immediately ignores.
 - [ ] Handle flow-style YAML frontmatter (`{title: Hi, layout: post}`) in
   `parse_document()` (`src/wpsync/documents.py`) without silently dropping
   `extra` keys when rewriting the file.
@@ -47,14 +43,12 @@
   bar before `connect()` prints the first-sync `Signed in` status line.
 - [ ] Fix shell wrapper and Tab completion edge cases (`src/wpsync/shell.py`,
   `src/wpsync/cli.py`): pass `wpsync cd -h`/`--help` to `cd` help instead of
-  trying to `cd` into `root`'s help output, guard `"${1:-}"` for `set -u`,
-  prevent glob expansion in bash `COMPREPLY=($output)`, and complete folders
-  under `content/` for `wpsync move <Tab>`.
+  trying to `cd` into `root`'s help output, guard `"${1:-}"` for `set -u`, and
+  prevent glob expansion in bash `COMPREPLY=($output)`.
 - [ ] Clean up stale docs, website copy, and the unused `site_timezone()` call:
   update the timezone note in `docs/push-and-pull.md` (and drop the unused
   `site_timezone()` HTTP fetch in `WordPressRemote._fetched` if no longer
-  needed), update the `show` date example in `docs/listing-and-diff.md`,
-  clarify the working directory in `README.md`'s `move` example, update
+  needed), update the `show` date example in `docs/listing-and-diff.md`, update
   `website/index.php` (hero terminal output, mini-diff `~`/`-` markers, and
   future-date wording), and remove the superseded PolyForm Strict entry from
   `CHANGELOG.md`.

@@ -150,34 +150,18 @@ touches local files.
 
 ## Moving posts
 
-Move a post's file however you like: with `move`, in Finder, or in your editor.
-Its image paths are relative to the file, so a move would break them; WPSync
-updates them to name the same images from the new place. An image that moved
-with the post, such as one saved next to it, is left as it is.
+Move a post's file anywhere under `content/` however you like: in Finder, your
+shell, or your editor. Its image paths are relative to the file, so a move
+would break them if your editor does not rewrite them; WPSync remembers where
+each synced post was until the move is recorded, and updates its image paths on
+the next `push` or `pull` of that post, or `validate`. `diff` says what push
+will update. An image that moved with the post, such as one saved next to it,
+is left as it is.
 
-Paths are relative to the folder you are in, as in the shell; from `content/`:
-
-```console
-wpsync move imported/hello.md .        # into content/
-wpsync move hello.md notes/            # into notes/, created if needed
-wpsync move hello.md notes/hi.md       # and rename it
-wpsync move imported 2019              # a folder of posts, renamed to 2019/
-```
-
-`move` takes a post, by ID, slug, file, or title, or a folder under `content/`,
-and moves it into the destination when that is an existing folder. Otherwise
-the destination is the new name: a folder for a folder, created as needed, and
-a folder to move a post into unless it ends in `.md`. It updates the moved posts' image paths at once. It
-never replaces an existing file or folder, and refuses a folder that holds
-images other posts show.
-
-For a file moved another way, WPSync knows where it was until the move is
-recorded, and updates its image paths then: on the next `push` or `pull` of
-that post, or `validate`. `diff` says what push will update. The update is not
-an edit: a post you did not otherwise change is still unchanged, so push sends
-nothing and pull does not ask before updating it. Moving a file that was never
-pushed or pulled leaves its image paths to you, since WPSync has no record of
-where it was.
+The update is not an edit: a post you did not otherwise change is still
+unchanged, so push sends nothing and pull does not ask before updating it.
+Moving a file that was never pushed or pulled leaves its image paths to you,
+since WPSync has no record of where it was.
 
 ## Checking posts
 
@@ -207,7 +191,7 @@ header, or a duplicate `id` (`validate` adds missing headers first). `ls` lists
 those files with an issue count, `diff` shows them as `?` with a note, `pull`
 leaves unrelated broken files alone, and `open` without a name opens the most
 recently modified file. Commands that name one post (`push`, `diff`, `pull`,
-`show`, `open`, `delete`, `move`, and `validate` with a post) validate only
+`show`, `open`, `delete`, and `validate` with a post) validate only
 that post, still stopping if the named file itself is invalid or shares its
 `id` with another file.
 

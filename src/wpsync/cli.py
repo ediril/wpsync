@@ -35,7 +35,6 @@ from wpsync.documents import (
     DocumentError,
     LocalDocument,
     MissingHeader,
-    content_bodies,
     display_path,
     duplicate_id_message,
     format_date,
@@ -48,7 +47,7 @@ from wpsync.documents import (
     write_document,
 )
 from wpsync.editors import Editor, EditorError, editor_command, launch
-from wpsync.media import Media, post_images
+from wpsync.media import Media
 from wpsync.moves import Move, follow_moves
 from wpsync.posts import FetchedPost, Post, PostStatus, PostSummary, RemoteState
 from wpsync.pull import Puller
@@ -100,7 +99,6 @@ COMMANDS = (
     "delete",
     "trash",
     "restore",
-    "move",
     "validate",
     "setup",
 )
@@ -120,14 +118,13 @@ PROFILE_AWARE_COMMANDS = frozenset(
         "delete",
         "trash",
         "restore",
-        "move",
         "validate",
     }
 )
 COMPLETE = "__complete"
 """The hidden command the shell function calls for tab completion."""
 POST_COMMANDS = frozenset(
-    {"show", "open", "diff", "push", "delete", "pull", "move", "validate"}
+    {"show", "open", "diff", "push", "delete", "pull", "validate"}
 )
 PROFILE_NAME_COMMANDS = frozenset({"map", "remove", "root", "cd", "profile"})
 TIMESTAMP_FORMAT = "%Y-%m-%d-%H%M"
@@ -282,8 +279,8 @@ def _command_options(command: str | None, used: Sequence[str] = ()) -> list[str]
     )
 
 
-def _complete(words: list[str], session: _Session) -> list[str] | None:
-    """Tab completion candidates for the last word; None asks for file names.
+def _complete(words: list[str], session: _Session) -> list[str]:
+    """Tab completion candidates for the last word.
 
     The words before it are read as a command line is, so a profile prefix
     and shortened commands complete as they run. A post completes as its file
@@ -309,8 +306,6 @@ def _complete(words: list[str], session: _Session) -> list[str] | None:
         given = [word for word in rest if not word.startswith("-")]
         if current.startswith("-"):
             candidates = _command_options(command, rest)
-        elif command == "move" and len(given) == 1:
-            return None
         elif command in PROFILE_NAME_COMMANDS and not given and prefix is None:
             candidates = profiles
         elif command in POST_COMMANDS | {"restore"} and not given:
@@ -695,23 +690,6 @@ def build_parser() -> argparse.ArgumentParser:
     pull.add_argument(
         "-y", "--yes", action="store_true", help="answer yes to every question"
     )
-
-    move = subparsers.add_parser(
-        "move",
-        help="move a post or a folder of posts, keeping their image paths",
-        usage=(
-            "wpsync move POST|FOLDER DESTINATION\n"
-            "       wpsync PROFILE move POST|FOLDER DESTINATION"
-        ),
-        description=(
-            "Move a post file, or a folder under content/, and update the moved "
-            "posts' relative image paths so they still show the same images. "
-            "Into DESTINATION when it is a folder; a post may also be renamed to "
-            "a .md file. Never replaces an existing file or folder."
-        ),
-    )
-    move.add_argument("source", metavar="POST|FOLDER", help="a post or a folder")
-    move.add_argument("destination", metavar="DESTINATION", help="where it goes")
 
     validate = subparsers.add_parser(
         "validate",
@@ -1741,105 +1719,6 @@ class _Summary:
     failed: bool
 
 
-def _move(arguments: argparse.Namespace, session: _Session) -> str:
-    profile, base = _profile_root(arguments, session)
-    root = profile.local_root
-    content = (root / CONTENT_DIR).resolve()
-    scan = scan_folder(root)
-    source = (base / arguments.source).resolve()
-    if source.is_dir():
-        if not source.is_relative_to(content) or source == content:
-            raise SelectionError(f"{arguments.source} is not a folder under content/")
-        folder_errors = [
-            f"{path}: {error}"
-            for path, error in sorted(scan.errors.items())
-            if (root / path).resolve().is_relative_to(source)
-        ]
-        moving = [
-            d
-            for d in scan.documents
-            if (root / d.path).resolve().is_relative_to(source)
-        ]
-        for item in moving:
-            post_id = item.document.post_id
-            if post_id is not None and post_id in scan.duplicate_ids:
-                folder_errors.append(
-                    duplicate_id_message(post_id, scan.duplicate_ids[post_id])
-                )
-        if folder_errors:
-            raise DocumentError("\n".join(dict.fromkeys(folder_errors)))
-        if not moving:
-            raise SelectionError(f"{arguments.source} has no post files")
-    else:
-        moving = select(
-            arguments.source,
-            scan.documents,
-            {},
-            root=root,
-            base=base,
-            errors=scan.errors,
-            duplicate_ids=scan.duplicate_ids,
-        ).documents
-        source = (root / moving[0].path).resolve()
-    destination = (base / arguments.destination).resolve()
-    if destination.is_dir():
-        target = destination / source.name
-    elif source.is_file() and destination.suffix == ".md":
-        target = destination
-    elif source.is_file():
-        target = destination / source.name
-    else:
-        target = destination
-    if not target.is_relative_to(content) or target == content:
-        raise SelectionError(f"{arguments.destination} is not under content/")
-    if any(part.startswith(".") for part in target.relative_to(content).parts):
-        raise SelectionError(f"{arguments.destination} is hidden; WPSync skips it")
-    if target.exists():
-        raise SelectionError(f"{_relative(root, target)} already exists")
-    if target.is_relative_to(source):
-        raise SelectionError(f"cannot move {arguments.source} into itself")
-    moved_files = {(root / d.path).resolve() for d in moving}
-    for path, body in content_bodies(root):
-        if (root / path).resolve() in moved_files:
-            continue
-        for image in post_images(path, body):
-            if (root / image).resolve().is_relative_to(source):
-                raise SelectionError(
-                    f"{display_path(path)} shows {display_path(image)}, "
-                    f"which would move with {arguments.source}"
-                )
-    folder = source.is_dir()
-
-    def new_place(item: LocalDocument) -> PurePosixPath:
-        file = (root / item.path).resolve()
-        return _relative(root, target / file.relative_to(source) if folder else target)
-
-    previous = {new_place(item): PurePosixPath(item.path) for item in moving}
-    target.parent.mkdir(parents=True, exist_ok=True)
-    source.rename(target)
-    followed = follow_moves(
-        root,
-        profile.api_root,
-        scan_folder(root).documents,
-        read_records(root, profile.api_root),
-        scope=set(),
-        previous=previous,
-    )
-    shown = display_path(_relative(root, source))
-    to = display_path(_relative(root, target))
-    if folder:
-        posts = f"{len(moving)} post{'s' * (len(moving) != 1)}"
-        lines = [f"Moved {shown}/ to {to}/ ({posts})."]
-    else:
-        lines = [f"Moved {shown} to {to}."]
-    lines.extend(f"Note: {note}" for note in _move_notes(followed.moves))
-    return "\n".join(lines)
-
-
-def _relative(root: Path, path: Path) -> PurePosixPath:
-    return PurePosixPath(path.relative_to(root.resolve()).as_posix())
-
-
 def _validate(arguments: argparse.Namespace, session: _Session) -> _Summary:
     profile, base = _profile_root(arguments, session)
     root = profile.local_root
@@ -2097,7 +1976,7 @@ def _push(arguments: argparse.Namespace, session: _Session) -> _Summary:
             root,
             profile.api_root,
             connect,
-            records,
+            followed.records,
             media,
             progress.asking(_confirmer(session, arguments.yes)),
             lambda outcome: progress.report(outcome, step=True),
@@ -2137,7 +2016,6 @@ HANDLERS = {
     "delete": _delete,
     "trash": _trash,
     "restore": _restore,
-    "move": _move,
     "validate": _validate,
     "setup": _setup,
 }
@@ -2164,8 +2042,6 @@ def run(
             candidates = _complete(raw_arguments[1:], session)
         except (ConfigurationError, OSError):
             return 0
-        if candidates is None:
-            return 2
         for candidate in candidates:
             print(candidate, file=stdout)
         return 0

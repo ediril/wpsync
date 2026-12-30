@@ -75,9 +75,6 @@
   post's new address.
 - `cd [PROFILE]` changes to a profile's folder, through a shell function that
   `setup` adds to `~/.zshrc` or `~/.bashrc`, as in HLSync.
-- `move POST|FOLDER DESTINATION` moves a post file, or a folder of posts,
-  under `content/`, updating the moved posts' image paths so they show the
-  same images. It never replaces a file or folder.
 - `validate [ID|SLUG]` checks every post file, or one. It adds a private
   header to a file that has none, titled from its opening `# heading` or its
   file name, and updates the image paths of post files moved since the last
@@ -158,6 +155,9 @@
 
 ### Fixed
 
+- Pushing a header-only edit (or unpublishing) on a moved post whose image
+  paths were just updated now saves the updated body checksum instead of
+  leaving the post looking modified on the next `diff`.
 - A post with an empty `categories` list is put in the blog's WordPress default
   category, as in the WordPress editor, instead of in no category or a
   hardcoded `Uncategorized`.
